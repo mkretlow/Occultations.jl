@@ -29,6 +29,8 @@ Reduction and analysis of stellar occultations by solar-system bodies in Julia:
 * **ring systems** – circular rings around any body model: ring pole, radii, widths and normal
   optical depths from the timings of the ring dips or from the light curves (partly transparent
   strips with diffraction), over one or several events;
+* **comets and active Centaurs** – a dust coma in front of the nucleus (optical depth ∝ ρ^(−k)
+  with a sunward asymmetry, Afρ), fitted to the light curves together with the nucleus;
 * **uncertainties everywhere** – covariance matrix, linear propagation to derived
   quantities (equivalent radius, axes, apparent ellipses, astrometric offsets), χ² profiles
   and confidence intervals, and **Bayesian posterior sampling** (affine-invariant ensemble
@@ -141,6 +143,7 @@ analysis (as in the manual). Each example writes its figures and printed results
 | [`sim_contact_binary_3d.jl`](examples/sim_contact_binary_3d.jl) | synthetic, 4 events | – | a contact binary in 3-D: two rotating ellipsoids, unknown pole |
 | [`sim_rings.jl`](examples/sim_rings.jl) | synthetic | – | two narrow rings: ring dips in light curves, widths and optical depths |
 | [`sim_ring_pole.jl`](examples/sim_ring_pole.jl) | synthetic, 3 events | – | a distant ring: the ring pole from several events |
+| [`sim_comet.jl`](examples/sim_comet.jl) | synthetic | – | a comet nucleus in a dust coma: optical depth, exponent, sunward asymmetry, Afρ |
 | ***Reproduced: one event, ellipse or circle*** | | | *limb allowance, clock offsets, posterior* |
 | [`makemake_2011.jl`](examples/makemake_2011.jl) | (136472) Makemake, 2011-04-23 | Ortiz et al. 2012 | circle and ellipse, star from Gaia |
 | [`varda_2018.jl`](examples/varda_2018.jl) | (174567) Varda, 2018-09-10 | Souami et al. 2020 | limb and astrometry |

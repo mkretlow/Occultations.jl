@@ -20,6 +20,8 @@ Reduction and analysis of stellar occultations by solar-system bodies in Julia:
   chords, **negative chords** as hard (default) or soft constraints, partial chords, clock offsets,
   **rotational light-curve amplitudes** as constraints, Gaussian priors; or a **joint fit of
   the light curves themselves** with the limb (diffraction or atmosphere model);
+* **comets and active Centaurs** – a dust coma in front of the nucleus (optical depth ∝ ρ^(−k)
+  with a sunward asymmetry, Afρ), fitted to the light curves together with the nucleus;
 * **uncertainties everywhere** – covariance matrix, linear propagation to derived
   quantities (equivalent radius, axes, apparent ellipses, astrometric offsets), χ² profiles
   and confidence intervals, and **Bayesian posterior sampling** (affine-invariant ensemble
@@ -59,7 +61,7 @@ display or save maps (`CairoMakie` for files, `GLMakie` for interactive windows)
 * **User guide:** a [quick start](guide/quickstart.md), then
   [light curves](guide/lightcurves.md), [limb fits](guide/limbfits.md),
   [binaries and contact binaries](guide/binaries.md), [ring systems](guide/rings.md),
-  [atmospheres](guide/atmospheres.md), [plots and maps](guide/plots.md) and
+  [atmospheres](guide/atmospheres.md), [comets](guide/comets.md), [plots and maps](guide/plots.md) and
   [the occultation in 3-D](guide/occview.md); the [package design and conventions](guide/design.md).
 * **Methods:** [the mathematics of the limb fit](theory/limbfit.md),
   [residuals along the chords or radial](theory/residuals.md),

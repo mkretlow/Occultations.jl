@@ -88,7 +88,8 @@ end
 """
     LimbProblem(events; model=EllipseLimb(), residual=:chord, negative=:hard, visible=:auto,
                 σ_limb=0, σ_ring=σ_limb, fit_dt=(), photometry=false, atmosphere=nothing, double_star=false,
-                background=:auto, amplitudes=(), phases=(), fix=(), init=Dict(), priors=Dict(), bounds=Dict())
+                background=:auto, coma=nothing, amplitudes=(), phases=(), fix=(), init=Dict(), priors=Dict(),
+                bounds=Dict())
 
 Fit of the apparent limb to one event or a vector of events (multi-event fit).
 
@@ -136,6 +137,12 @@ or [`setparam!`](@ref).
   −f₁/(1 − f₁)·(x₁, y₁), each occulted by the limb (as Gómez-Limón et al. 2025); derived are
   the separation (`star_sep_km`, `star_sep_mas`), the position angle of the secondary from the
   primary (`star_pa`, north towards east) and the magnitude difference (`star_dmag`);
+* a dust `coma` ([`ComaModel`](@ref), e.g. [`PowerLawComa`](@ref)) of a comet or active centaur in
+  front of the body: the model flux of every light curve is multiplied by the transmission
+  exp(−τ) of the coma along its track, averaged over the exposure, with the coma centred on the
+  body; fit parameters `coma_tau` (τ at the coma's `rho0`), `coma_k`, `coma_asym_e`,
+  `coma_asym_n` (free as set by the coma's `fit`), derived `coma_afrho` (Afρ [cm] in an aperture
+  of radius `rho0`), `coma_asym` and `coma_pa`. The body may be missed by all chords (then the negative chords bound its size);
 * rotational light-curve `amplitudes` ([`RotationalAmplitude`](@ref)) and `phases`
   ([`RotationalPhase`](@ref)) for 3-D models.
 
@@ -162,6 +169,8 @@ struct LimbProblem{M<:LimbModel} <: AbstractProblem
     atm_cache::Dict{NTuple{5,Float64},AtmosphereProfile}
     double_star::NTuple{3,Int}         # indices of star_f1, star_x1, star_y1 (zeros: a single star)
     background::Symbol                 # zero level of the light curves: :auto, :free or :zero
+    coma::Union{Nothing,ComaModel}     # dust coma in front of the body (comets, active centaurs)
+    coma_idx::NTuple{4,Int}            # indices of coma_tau, coma_k, coma_asym_e, coma_asym_n
 end
 
 # is the zero level (the flux of the body, or of light from other sources) of a light curve profiled?
@@ -185,7 +194,8 @@ function relaxed(p::LimbProblem, w)
     soft(mode) = mode === :hard ? :soft : mode
     return LimbProblem(p.setup, p.model, p.ps, p.contacts, sc(p.negatives, p.negative), sc(p.visibles, p.visible),
                        p.photometry, p.amplitudes, p.phases, p.residual, soft(p.negative), soft(p.visible), p.σ_limb,
-                       p.σ_ring, p.atmosphere, p.centers, p.pressure, p.atm_cache, p.double_star, p.background)
+                       p.σ_ring, p.atmosphere, p.centers, p.pressure, p.atm_cache, p.double_star, p.background, p.coma,
+                       p.coma_idx)
 end
 
 LimbProblem(ev::Event; kw...) = LimbProblem([ev]; kw...)
@@ -197,14 +207,20 @@ const _PHOT_SEED_SNR = 5.0
 # points (f, g) for the starting estimates of an event: its timed contacts (the body, not ring
 # dips) and, if there are fewer than three, for light curves fitted photometrically without timed
 # contacts the edges of the main drop found by `detect_occultations` (box search) if its SNR
-# exceeds _PHOT_SEED_SNR
-function _estimate_points(ev::Event, photchords)
+# exceeds _PHOT_SEED_SNR; with a coma (`threshold = true`) the drops below half the baseline
+# (`method = :threshold`): the box search would take the broad dimming by the coma for the drop
+function _estimate_points(ev::Event, photchords; threshold::Bool=false)
     pts = NamedTuple[q for q in contact_points(ev) if !_isring(q.body)]
     length(pts) >= 3 && return pts                     # the timed contacts suffice
     for c in ev.chords
         (c.name in photchords && isnegative(c) && c.lightcurve !== nothing) || continue
         lc = c.lightcurve
-        d = try detect_occultations(lc; n=1, snr_limit=_PHOT_SEED_SNR) catch; NamedTuple[] end
+        d = try
+            threshold ? detect_occultations(lc; n=1, snr_limit=_PHOT_SEED_SNR, method=:threshold, level=0.5) :
+                        detect_occultations(lc; n=1, snr_limit=_PHOT_SEED_SNR)
+        catch
+            NamedTuple[]
+        end
         isempty(d) && continue
         tr = track(ev, c; margin=120.0)
         for (kind, τ) in ((:immersion, d[1].immersion), (:emersion, d[1].emersion))
@@ -224,7 +240,7 @@ _points(s::_Setup, k) = haskey(s.aux, :points) ? s.aux[:points][k] :
 function LimbProblem(evs::AbstractVector{Event}; model::LimbModel=EllipseLimb(), residual::Symbol=:chord,
                      negative::Symbol=:hard, visible::Symbol=:auto, σ_limb::Real=0.0, σ_ring::Real=NaN, fit_dt=(), photometry=false,
                      atmosphere::Union{Nothing,Atmosphere}=nothing, double_star::Bool=false, background::Symbol=:auto,
-                     amplitudes=(), phases=(), fix=(), init=Dict(),
+                     coma::Union{Nothing,ComaModel}=nothing, amplitudes=(), phases=(), fix=(), init=Dict(),
                      priors=Dict(), bounds=Dict(), epoch=nothing)
     residual in (:chord, :radial) || throw(ArgumentError("residual must be :chord or :radial"))
     negative in (:soft, :hard, :none) || throw(ArgumentError("negative must be :soft, :hard or :none"))
@@ -242,7 +258,7 @@ function LimbProblem(evs::AbstractVector{Event}; model::LimbModel=EllipseLimb(),
     # (only where needed and reliable: no atmosphere or double star, whose drops are gradual or
     # stepped, no centre given in `init`, and fewer than three timed contacts in the event)
     seed = atmosphere === nothing && !double_star && !any(k -> startswith(string(k), "center_"), keys(init))
-    allpts = [_estimate_points(ev, seed ? photchords : Set{String}()) for ev in evs]
+    allpts = [_estimate_points(ev, seed ? photchords : Set{String}(); threshold=coma !== nothing) for ev in evs]
     ests = map(zip(evs, allpts)) do (ev, pts)
         f = [p.f for p in pts]; g = [p.g for p in pts]
         R0 = isfinite(ev.body.radius) ? ev.body.radius : 100.0
@@ -293,6 +309,13 @@ function LimbProblem(evs::AbstractVector{Event}; model::LimbModel=EllipseLimb(),
         isempty(photchords) && throw(ArgumentError("a double star needs light curves: set `photometry`"))
         push!(ps, Param(:star_f1, 0.75; lower=0.5, upper=0.999, scale=0.05), Param(:star_x1, 0.0; scale=50.0),
               Param(:star_y1, 0.0; scale=50.0))
+    end
+    if coma !== nothing
+        isempty(photchords) && throw(ArgumentError("a coma needs light curves: set `photometry`"))
+        push!(ps, Param(:coma_tau, coma.tau; lower=0.0, scale=max(coma.tau / 2, 1e-3), free=:tau in coma.fit),
+              Param(:coma_k, coma.k; lower=0.1, upper=4.0, scale=0.1, free=:k in coma.fit),
+              Param(:coma_asym_e, _asym_en(coma)[1]; lower=-1.0, upper=1.0, scale=0.1, free=:asym in coma.fit),
+              Param(:coma_asym_n, _asym_en(coma)[2]; lower=-1.0, upper=1.0, scale=0.1, free=:asym in coma.fit))
     end
     _configure!(ps; fix=fix, init=init, priors=priors, bounds=bounds)
     for (i, p) in enumerate(ps)
@@ -362,7 +385,9 @@ function LimbProblem(evs::AbstractVector{Event}; model::LimbModel=EllipseLimb(),
                        atmosphere, centers, atmosphere === nothing ? 0 : setup.index[:pressure],
                        Dict{NTuple{5,Float64},AtmosphereProfile}(),
                        double_star ? (setup.index[:star_f1], setup.index[:star_x1], setup.index[:star_y1]) : (0, 0, 0),
-                       background)
+                       background, coma,
+                       coma === nothing ? (0, 0, 0, 0) :
+                       (setup.index[:coma_tau], setup.index[:coma_k], setup.index[:coma_asym_e], setup.index[:coma_asym_n]))
 end
 
 # outlines of all events for the values v
@@ -544,7 +569,26 @@ function _phot_model(p::LimbProblem, d::_PhotData, O::Outline, v, rings=_rings(p
     return f1 .* m1[1] .+ (1 - f1) .* m2[1], m1[2]
 end
 
+# the model light curve of one star: the body (opaque outline, rings, atmosphere) times the
+# transmission of the coma, both averaged over the exposure separately (exact where either is
+# constant over an exposure; the coma's diffraction is neglected: τ must vary smoothly on the
+# Fresnel scale) and the coma's transmission taken at the centre of the stellar disc
 function _phot_model1(p::LimbProblem, d::_PhotData, O::Outline, v, rings; shift=(0.0, 0.0))
+    m = _phot_body(p, d, O, v, rings; shift=shift)
+    (m === nothing || p.coma === nothing) && return m
+    I, w = m
+    lc = d.lc
+    cf, cg = v[p.centers[d.k][1]] - shift[1], v[p.centers[d.k][2]] - shift[2]
+    dt = d.dt == 0 ? 0.0 : v[d.dt]
+    texp = exptime(lc)
+    sp = hypot(velocity(d.tr, d.off + lc.time[(end + 1) ÷ 2])...)
+    ns = _coma_nsub(sp * texp, _coma_scale(p.coma, p.setup.estimates[d.k].radius))
+    i = p.coma_idx
+    T = _coma_mean(p.coma, d.tr, d.off .+ lc.time .+ dt, texp, ns, cf, cg, v[i[1]], v[i[2]], v[i[3]], v[i[4]])
+    return I .* T, w
+end
+
+function _phot_body(p::LimbProblem, d::_PhotData, O::Outline, v, rings; shift=(0.0, 0.0))
     lc = d.lc
     cf, cg = v[p.centers[d.k][1]] - shift[1], v[p.centers[d.k][2]] - shift[2]
     dt = d.dt == 0 ? 0.0 : v[d.dt]
@@ -681,6 +725,11 @@ function derived(p::LimbProblem, v)
     end
     for (name, φ0, _) in _phi0_levels(p, v)
         push!(d, name => φ0)
+    end
+    if p.coma isa PowerLawComa
+        c, i = p.coma, p.coma_idx
+        push!(d, :coma_afrho => tau_to_afrho(v[i[1]]; rho=c.rho0, A=c.A, Qext=c.Qext, k=v[i[2]]),
+              :coma_asym => hypot(v[i[3]], v[i[4]]), :coma_pa => mod(atand(v[i[3]], v[i[4]]), 360.0))
     end
     return merge(NamedTuple(d), _model_derived(p.model, v, s))
 end

@@ -8,6 +8,15 @@ All notable changes to Occultations.jl are documented here. The format follows
 
 ### Added
 
+- **Comets and active Centaurs**: a dust coma in joint light-curve fits (`fit_limb(...; coma=PowerLawComa(...))`).
+  The model is τ ∝ ρ^(−k) with a core radius and a cosine asymmetry (e.g. sunward). Fit parameters
+  `coma_tau`, `coma_k`, `coma_asym_e`, `coma_asym_n`; derived Afρ, asymmetry and its position angle.
+  New functions: `optical_depth`, `transmission`, `coma_transmission` (for simulations),
+  `afrho_to_tau` / `tau_to_afrho`, `column_density` (line-of-sight integral of a spherical coma),
+  `sun_position_angle`. With a coma, the nucleus is seeded from the drops below half the baseline.
+  Guide page "Comets and active Centaurs"; synthetic example `sim_comet` (a 29P-like nucleus in an
+  active coma). Tests against the analytic column densities (with and without decay: the
+  Bickley function).
 - **Atmospheres**: any temperature profile `T(r)` (`Atmosphere(...; temperature=f)`), the
   template of Dias-Oliveira et al. (2015) (`DO15Temperature`), the pressure at a reference
   radius (`rref`, e.g. Triton's p₁₄₀₀), Triton's 2017 model of Marques Oliveira et al. (2022)

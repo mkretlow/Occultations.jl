@@ -29,6 +29,7 @@ chords, limb fit, astrometry, posterior and maps.
 | [A contact binary in 3-D](generated/sim_contact_binary_3d.md) | synthetic, 4 events | – | `ContactBinaryEllipsoids`: two rotating ellipsoids, light-curve amplitude, unknown pole |
 | [Two narrow rings](generated/sim_rings.md) | synthetic | – | `RingedLimb`: ring dips in light curves, their timing, ring pole, widths, optical depths |
 | [A distant ring, three events](generated/sim_ring_pole.md) | synthetic, 3 events | – | `RingedLimb`: the ring pole from several events, the mirror ambiguity |
+| [A comet nucleus with a dust coma](generated/sim_comet.md) | synthetic | – | `PowerLawComa`: nucleus and coma in a joint light-curve fit, optical depth, exponent, sunward asymmetry, Afρ |
 
 ## Reproduced: one event, ellipse or circle
 

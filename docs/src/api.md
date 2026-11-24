@@ -91,6 +91,14 @@ Pages = ["photometry/atmosphere.jl"]
 Private = false
 ```
 
+## Comae
+
+```@autodocs
+Modules = [Occultations]
+Pages = ["photometry/coma.jl"]
+Private = false
+```
+
 ## Events, chords and tracks
 
 ```@autodocs

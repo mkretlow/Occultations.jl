@@ -636,6 +636,78 @@ end
     @test_throws ArgumentError LimbProblem(ev; model=CircleLimb(), photometry=true, background=:maybe)
 end
 
+@testset "comet comae: column density, Afρ, transmission, coma fits" begin
+    # column density of a steady outflow, n = Q/(4π v r²): N = Q/(4vρ); with decay e^(−r/L):
+    # N = Q/(2π v ρ) Ki₁(ρ/L), Ki₁(x) = ∫ₓ^∞ K₀(t) dt (Bickley function), an independent integral
+    Q, vout, L = 2.0, 0.5, 50.0
+    for ρ in (1.0, 10.0, 300.0)
+        @test column_density(r -> Q / (4π * vout * r^2), ρ) ≈ Q / (4vout * ρ) rtol = 1e-10
+    end
+    Ki1(x) = (h = 1e-3; sum(h * Occultations.SpecialFunctions.besselk(0, x + (j - 0.5) * h) for j in 1:40_000))
+    for ρ in (5.0, 50.0, 200.0)
+        @test column_density(r -> Q / (4π * vout * r^2) * exp(-r / L), ρ) ≈ Q / (2π * vout * ρ) * Ki1(ρ / L) rtol = 1e-6
+    end
+    @test column_density(r -> 1.0, 3.0; rmax=5.0) ≈ 8.0 rtol = 1e-10          # chord of a uniform sphere
+    # Afρ ↔ τ
+    @test afrho_to_tau(1000; rho=10.0) ≈ 0.00625
+    @test tau_to_afrho(afrho_to_tau(700; rho=30.0, k=0.8, A=0.1); rho=30.0, k=0.8, A=0.1) ≈ 700
+    c = PowerLawComa(; afrho=1000, rho0=10.0)
+    @test optical_depth(c, 0.0, 10.0) ≈ 0.00625
+    @test optical_depth(c, 30.0, 0.0) ≈ 0.00625 / 3
+    ca = PowerLawComa(; tau=0.1, rho0=20.0, asym=0.5, pa=90.0, core=5.0, rmax=500.0)
+    @test optical_depth(ca, 20.0, 0.0) ≈ 0.1 * 1.5 * (20 / hypot(20, 5))          # towards the east (PA 90°)
+    @test optical_depth(ca, -20.0, 0.0) ≈ 0.1 * 0.5 * (20 / hypot(20, 5))
+    @test optical_depth(ca, 0.0, 600.0) == 0 && transmission(ca, 0.0, 600.0) == 1
+    @test_throws ArgumentError PowerLawComa(; asym=1.5)
+    @test_throws ArgumentError PowerLawComa(; fit=(:tau, :pa))
+    # scene: a 30-km nucleus; the Sun is near opposition for this TNO-like orbit
+    body, star, ev0, lon0, lat0 = scene(; radius=30.0)
+    pa_sun, phase = sun_position_angle(ev0)
+    @test 0 <= pa_sun < 360 && 0 <= phase < asind(1 / 40)
+    # a uniform screen (k = 0) transmits exp(−τ) whatever the exposure
+    t = collect(-30:0.4:30.0)
+    o = Observer("S", lon0, lat0, 0.0)
+    @test all(coma_transmission(ev0, o, PowerLawComa(; tau=0.3, k=0.0), t; exptime=0.4) .≈ exp(-0.3))
+    # synthetic event simulated with the model itself: nucleus ellipse + asymmetric coma
+    truth = Dict(:center_f => 6.0, :center_g => -4.0, :equatorial_radius => 32.0, :oblateness => 0.15,
+                 :position_angle => 30.0, :coma_tau => 0.05, :coma_k => 1.0, :coma_asym_e => 0.5sind(60), :coma_asym_n => 0.5cosd(60))
+    cf = PowerLawComa(; tau=0.02, rho0=100.0, core=2.0, asym=0.2, pa=20.0, fit=(:tau, :asym))
+    rng = MersenneTwister(11)
+    ev1 = Event(star, body, ev0.tref; window=0)
+    for (j, dlat) in enumerate([-1.0, -0.25, -0.1, 0.05, 0.2, 0.8])
+        push!(ev1, Chord("S$j", Observer("S$j", lon0, lat0 + dlat, 0.0),
+                         LightCurve(t, ones(length(t)); tref=ev0.tref, σ=0.01, exptime=0.4)))
+    end
+    p1 = LimbProblem(ev1; photometry=true, coma=cf, init=truth)
+    vt = [q.value for q in parameters(p1)]
+    O1 = Occultations._outlines(p1, vt)
+    ev = Event(star, body, ev0.tref; window=0)
+    for d in p1.photometry
+        I, _ = Occultations._phot_model(p1, d, O1[d.k], vt)
+        push!(ev, Chord(d.chord, ev1[d.chord].observer,
+                        LightCurve(t, I .+ 0.01 .* randn(rng, length(t)); tref=ev0.tref, σ=0.01, exptime=0.4)))
+    end
+    @test count(d -> minimum(Occultations._phot_model(p1, d, O1[d.k], vt)[1]) < 0.1, p1.photometry) >= 3
+    # the nucleus is seeded from the drops below half the baseline, not from the broad coma dimming
+    p = LimbProblem(ev; photometry=true, coma=cf)
+    @test hypot(parameters(p)[1].value - 6, parameters(p)[2].value + 4) < 10
+    @test !parameters(p)[findfirst(q -> q.name == :coma_k, parameters(p))].free
+    # joint light-curve fits of a small nucleus stop in local minima of its edges (a known limitation,
+    # also with the coma fixed at the truth): the nucleus starts at the truth, the coma far from it
+    near = Dict(n => truth[n] for n in (:center_f, :center_g, :equatorial_radius, :oblateness, :position_angle))
+    r = fit_limb(ev; photometry=true, coma=cf, rng=rng, starts=1, init=near)
+    @test sum(abs2, residuals(r.problem, r.values)) <= sum(abs2, residuals(r.problem, vt)) + 1
+    @test reduced_chi2(r) < 1.2
+    for (n, x) in (:coma_tau => 0.05, :coma_asym => 0.5, :coma_pa => 60.0, :coma_asym_e => 0.5sind(60),
+                   :coma_asym_n => 0.5cosd(60), :equatorial_radius => 32.0, :center_f => 6.0)
+        @test r[n][1] ≈ x atol = 3r[n][2] + 1e-3
+    end
+    @test r[:coma_afrho][1] ≈ tau_to_afrho(r[:coma_tau][1]; rho=100.0) rtol = 1e-8
+    _, mf = model_lightcurve(r, "S2")
+    @test length(mf) == length(t)
+    @test_throws ArgumentError LimbProblem(ev; coma=cf)                                # no light curves fitted
+end
+
 @testset "fundamental-plane ephemeris (CORA / Besselian elements)" begin
     body, star, ev, lon0, lat0 = scene()
     p = positionv(star, body, GEOCENTER, T0; dt=2.0)

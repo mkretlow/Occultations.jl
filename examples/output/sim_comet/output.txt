@@ -1,0 +1,97 @@
+
+==============================================================================
+1. the simulated event
+==============================================================================
+distance 4.79 au, shadow velocity 17.27 km/s, Fresnel scale 0.46 km at 0.6 µm
+Sun at the position angle 335.3° (phase angle 1.83°)
+coma: PowerLawComa(τ = 0.03 at 100 km, k = 1, core 1 km, asym 0.6 at PA 335.301°)
+Afρ = 48000 cm (A = 0.16, Q_ext = 2); τ at 40 km: 0.120 sunward, 0.030 anti-sunward
+
+==============================================================================
+2. light curves
+==============================================================================
+S1    -100.14°   17.37°  CCD, long cycle        0.50 s, σ 0.03  nucleus: yes  least transmission 0.953
+S2     -98.66°   17.98°  CMOS camera, GPS       0.10 s, σ 0.05  nucleus: yes  least transmission 0.933
+S3     -97.09°   18.60°  visual / poorly timed  1.00 s, σ 0.03  nucleus: yes  least transmission 0.909
+S4     -97.98°   18.66°  video, GPS-timed       0.04 s, σ 0.10  nucleus: yes  least transmission 0.832
+S5     -94.49°   16.22°  video, GPS-timed       0.04 s, σ 0.10  nucleus: –    least transmission 0.996
+S6     -97.99°   17.02°  CMOS camera, GPS       0.10 s, σ 0.05  nucleus: –    least transmission 0.991
+S7     -96.60°   18.18°  CCD, long cycle        0.50 s, σ 0.03  nucleus: –    least transmission 0.982
+S8    -100.42°   18.04°  visual / poorly timed  1.00 s, σ 0.03  nucleus: –    least transmission 0.914
+S9    -100.17°   20.32°  video, GPS-timed       0.04 s, σ 0.10  nucleus: –    least transmission 0.983
+
+==============================================================================
+3. timings of the nucleus and the ellipse fit
+==============================================================================
+LimbProblem fit: χ² = 14.787, dof = 3, χ²/dof = 4.929
+  center_f               =       9.029175 ± 0.049965
+  center_g               =      -4.842856 ± 0.064053
+  equatorial_radius      =      33.976537 ± 0.113835
+  oblateness             =       0.202641 ± 0.005499
+  position_angle         =      39.262802 ± 1.009026
+  derived:
+  offset_ra              =       2.598972 ± 0.014382
+  offset_dec             =      -1.393975 ± 0.018437
+  equivalent_radius      =      30.339342 ± 0.033914
+  semi_minor_axis        =      27.091510 ± 0.105124
+
+fitted vs true:
+  center_f                   9.0292 ±   0.0500   (truth    9.0000)
+  center_g                  -4.8429 ±   0.0641   (truth   -5.0000)
+  equatorial_radius         33.9765 ±   0.1138   (truth   34.0000)
+  semi_minor_axis           27.0915 ±   0.1051   (truth   27.0000)
+  position_angle            39.2628 ±   1.0090   (truth   40.0000)
+
+==============================================================================
+4. joint fit of the light curves: nucleus and coma
+==============================================================================
+LimbProblem fit: χ² = 8040.920, dof = 8062, χ²/dof = 0.997
+  center_f               =       9.035373 ± 0.053899
+  center_g               =      -4.903714 ± 0.067294
+  equatorial_radius      =      33.932726 ± 0.124434
+  oblateness             =       0.205348 ± 0.005809
+  position_angle         =      39.402504 ± 1.040765
+  coma_tau               =       0.018359 ± 0.003578
+  coma_k                 =       1.432441 ± 0.210511
+  coma_asym_e            =      -0.182904 ± 0.095654
+  coma_asym_n            =       0.633197 ± 0.120615
+  derived:
+  offset_ra              =       2.600756 ± 0.015514
+  offset_dec             =      -1.411493 ± 0.019370
+  coma_afrho             =   51754.966104 ± 10965.427559
+  coma_asym              =       0.659084 ± 0.128589
+  coma_pa                =     343.888238 ± 7.357273
+  equivalent_radius      =      30.248728 ± 0.035319
+  semi_minor_axis        =      26.964693 ± 0.107866
+
+fitted vs true:
+  center_f                   9.0354 ±   0.0539   (truth    9.0000)
+  center_g                  -4.9037 ±   0.0673   (truth   -5.0000)
+  equatorial_radius         33.9327 ±   0.1244   (truth   34.0000)
+  semi_minor_axis           26.9647 ±   0.1079   (truth   27.0000)
+  position_angle            39.4025 ±   1.0408   (truth   40.0000)
+  coma_tau                   0.0184 ±   0.0036   (truth    0.0300)
+  coma_k                     1.4324 ±   0.2105   (truth    1.0000)
+  coma_asym                  0.6591 ±   0.1286   (truth    0.6000)
+  coma_pa                  343.8882 ±   7.3573   (truth  335.3012)
+  coma_afrho             51754.9661 ± 10965.4276   (truth 48000.0000)
+correlation of coma_tau and coma_k: -0.90
+k fixed at 1:
+  coma_tau                   0.0260 ±   0.0022   (truth    0.0300)
+  coma_asym                  0.6560 ±   0.1191   (truth    0.6000)
+  coma_pa                  343.3086 ±   5.7872   (truth  335.3012)
+  coma_afrho             41668.3902 ± 3505.8462   (truth 48000.0000)
+
+==============================================================================
+5. the same light curves without a coma
+==============================================================================
+χ² without coma 8197.4 (dof 8066), with coma 8040.9 (dof 8062): Δχ² = 156.5 for 4 parameters
+  equatorial_radius         34.0849 ±   0.1249   (truth   34.0000)
+  semi_minor_axis           26.9247 ±   0.1040   (truth   27.0000)
+  center_f                   9.0739 ±   0.0502   (truth    9.0000)
+  center_g                  -4.9636 ±   0.0614   (truth   -5.0000)
+
+==============================================================================
+Figures
+==============================================================================
+figures written to /home/mike/Astronomy/Julia/Occultations.jl/examples/output/sim_comet
