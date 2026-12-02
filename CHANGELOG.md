@@ -4,7 +4,7 @@ All notable changes to Occultations.jl are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [semantic versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] – 2026-12-02
 
 ### Added
 
@@ -45,11 +45,27 @@ All notable changes to Occultations.jl are documented here. The format follows
 
 ### Fixed
 
+- `profile` and `confidence_interval`: reproducible, independent of the global random state. Refits
+  from an inadmissible start searched nearby with `Random.default_rng()`, so an interval could
+  change in the 7th digit between two calls (and a test failed depending on the package load
+  order). Each profile value is now refitted with its own `Xoshiro(seed)` (new keyword `seed=1`).
+- Manual: the method docstrings of `geomap(::OccMap)`, `geomap(::OccMap, ::OccMap)`,
+  `meshview(::AbstractShape)` and `meshview(::Body, t)` (the keywords) were missing from the API
+  page, which showed only the summary docstrings.
 - `query_gaia`: a clear error when the Gaia archive returns an HTML page (maintenance) instead of a
   table; before, a `KeyError "source_id"`.
 
 ### Changed
 
+- **Breaking: Makie and GeoMakie are weak dependencies** (package extensions
+  `OccultationsMakieExt` and `OccultationsGeoMakieExt`, like HTTP and SPICE). `using Occultations`
+  no longer loads a graphics stack: about 7 s → well under 1 s, fewer packages to install
+  and precompile, and no Makie/GeoMakie compat bounds unless they are used. `geomap` needs
+  `using GeoMakie`; `meshview`, `occview` and `occanimate` need Makie, which any backend loads
+  (`using CairoMakie` or `using GLMakie`). Calling them without it gives an error with that hint.
+  The internal modules are now `Base.get_extension(Occultations, :OccultationsGeoMakieExt).GeoMaps`
+  and `Base.get_extension(Occultations, :OccultationsMakieExt).{MeshViews,OccViews}` (was
+  `Occultations.GeoMaps` etc.).
 - `fit`: for problems with constraints (negative chords and visible segments of limb fits,
   not light-curve fits) every start is also solved by a staged search (`relax=true`, the
   default): the constraints as weak penalties first, tightened in steps, then the problem itself

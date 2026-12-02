@@ -9,6 +9,7 @@
 #   examples/output/*/.
 
 using Documenter, DocumenterCitations, Literate, Occultations
+import Makie, GeoMakie   # load the plotting extensions: their method docstrings (geomap, meshview, occview) are in api.md
 
 const ROOT = dirname(@__DIR__)
 const SRC = joinpath(@__DIR__, "src")
@@ -106,10 +107,15 @@ const BIB = CitationBibliography(joinpath(SRC, "refs.bib"); style=:authoryear)
 
 DocMeta.setdocmeta!(Occultations, :DocTestSetup, :(using Occultations); recursive=true)
 
+# the plotting extensions are not submodules of Occultations: list them so that @docs finds
+# the method docstrings defined there (e.g. `@docs geomap(::OccMap)`); stops if they did not load
+const EXTENSIONS = [Base.get_extension(Occultations, e) for e in (:OccultationsGeoMakieExt, :OccultationsMakieExt)]
+any(isnothing, EXTENSIONS) && error("the Makie/GeoMakie extensions of Occultations did not load")
+
 makedocs(;
     sitename = "Occultations.jl",
     authors = "Mike Kretlow",
-    modules = [Occultations],
+    modules = [Occultations; EXTENSIONS],
     repo = Remotes.GitHub("mkretlow", "Occultations.jl"),
     format = Documenter.HTML(;
         prettyurls = get(ENV, "CI", "false") == "true",

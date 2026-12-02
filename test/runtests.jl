@@ -3,6 +3,9 @@ using Occultations: _fg_at, K_BOLTZMANN, AMU, AU_KM, _refracted_flux, _refractiv
 using Test, Random, LinearAlgebra, Statistics
 ENV["GKSwstype"] = "100"
 using Plots
+import Makie, GeoMakie                # load the plotting extensions (geomap, meshview, occview)
+const GeoMaps = Base.get_extension(Occultations, :OccultationsGeoMakieExt).GeoMaps
+const OccViews = Base.get_extension(Occultations, :OccultationsMakieExt).OccViews
 
 # --- common synthetic scene -------------------------------------------------------------
 const EPH = EphemKeplerian(a=43.0, e=0.05, i=12.0, Ω=80.0, ω=150.0, M=10.0, epoch=Epoch("2023-01-01"), name="SimTNO")
@@ -276,6 +279,15 @@ end
             # (an emersion fixed before the immersion), which once gave NaN depending on the RNG state
             ci = confidence_interval(rs, :emersion)
             @test all(isfinite, ci) && ci == confidence_interval(rs, :emersion) && ci[1] <= t2 <= ci[2]
+            # independent of the global random state (the refits from inadmissible starts searched
+            # with the default RNG: the lower bound depended on it; 2026-12-02); state restored after
+            saved = copy(Random.default_rng())
+            cis = map((2, 3, 4)) do g
+                Random.seed!(g)
+                confidence_interval(rs, :emersion)
+            end
+            copy!(Random.default_rng(), saved)
+            @test all(==(ci), cis)
         end
     end
     @test !contact_gaps(r).immersion.in_gap                   # well sampled: contact within an exposure
@@ -347,10 +359,10 @@ end
     m = occ_map(r; window=300)
     @test m.path.offsets[1] == 0 && length(m.path.offsets) == 5
     @test Occultations._offset_kinds(m.path.offsets) == [:centre, :limit, :limit, :error, :error]
-    @test geomap(m) isa Occultations.GeoMaps.Figure
-    @test geomap(r; window=300) isa Occultations.GeoMaps.Figure
-    @test geomap(ev; window=120) isa Occultations.GeoMaps.Figure
-    @test geomap(occ_map(ev; window=120, error_mas=10.0), m) isa Occultations.GeoMaps.Figure
+    @test geomap(m) isa GeoMaps.Figure
+    @test geomap(r; window=300) isa GeoMaps.Figure
+    @test geomap(ev; window=120) isa GeoMaps.Figure
+    @test geomap(occ_map(ev; window=120, error_mas=10.0), m) isa GeoMaps.Figure
 end
 
 @testset "timing fits → chords, and joint photometric fit" begin
@@ -436,13 +448,13 @@ end
     end
     # the 3-D view: the projected mesh of every event agrees with the fitted silhouette
     for k in 1:3
-        g = Occultations.OccViews._geometry(r.problem, r.values, k)
-        x, y = Occultations.OccViews._silhouette(r.problem, r.values, k)
+        g = OccViews._geometry(r.problem, r.values, k)
+        x, y = OccViews._silhouette(r.problem, r.values, k)
         @test maximum(g.X[1, :]) ≈ maximum(x) rtol = 0.02
         @test maximum(g.X[2, :]) ≈ maximum(y) rtol = 0.02
         @test minimum(g.X[2, :]) ≈ minimum(y) rtol = 0.02
     end
-    @test occview(r; event=2, explore=true) isa Occultations.OccViews.Figure
+    @test occview(r; event=2, explore=true) isa OccViews.Figure
     # rotational phase since maximum light: model function vs brute force with the full
     # orientation code (light time included), also for a retrograde rotator
     for (Pr, pole, W0) in ((12.376, (337.0, 62.0), 40.0), (-9.3, (120.0, -35.0), 77.0))

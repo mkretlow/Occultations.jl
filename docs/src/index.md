@@ -52,9 +52,11 @@ Pkg.add(url="https://github.com/mkretlow/Occultations.jl")
 # or, for development, a local clone:  Pkg.develop(path="/path/to/Occultations.jl")
 ```
 
-GeoMakie (maps) and Makie are dependencies. Optional: `Plots` (recipes), a Makie backend to
-display or save maps (`CairoMakie` for files, `GLMakie` for interactive windows), `HTTP`
-(Horizons, Gaia, SBDB, MPC), `SPICE` (kernels).
+The package itself has no graphics dependencies and loads in well under a second. Optional
+packages, loaded on demand as package extensions: `Plots` (recipes), `GeoMakie` (maps,
+`geomap`), a Makie backend for the 3-D views and to display or save figures (`CairoMakie` for
+files, `GLMakie` for interactive windows; either one enables `meshview`, `occview`,
+`occanimate`), `HTTP` (Horizons, Gaia, SBDB, MPC), `SPICE` (kernels).
 
 ## Contents of this manual
 

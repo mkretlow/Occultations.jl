@@ -106,7 +106,7 @@ How to read the panels:
 
 ## Maps
 
-`geomap(occ_map(...))` (GeoMakie):
+`geomap(occ_map(...))` (after `using GeoMakie`, plus `CairoMakie` or `GLMakie` to save or display):
 
 * **Shadow path:** the black lines are the shadow limits and the blue line is the centre
   line. Red dashed lines are offsets outside the shadow (e.g. 1σ of the ephemeris). The blue

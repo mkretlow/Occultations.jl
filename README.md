@@ -71,9 +71,11 @@ Pkg.add(url="https://github.com/mkretlow/Occultations.jl")
 # or, for development, a local clone:  Pkg.develop(path="/path/to/Occultations.jl")
 ```
 
-GeoMakie (maps) and Makie are dependencies. Optional: `Plots` (recipes), a Makie backend to
-display or save maps (`CairoMakie` for files, `GLMakie` for interactive windows), `HTTP`
-(Horizons, Gaia, SBDB, MPC), `SPICE` (kernels).
+The package itself has no graphics dependencies and loads in well under a second. Optional
+packages, loaded on demand as package extensions: `Plots` (recipes), `GeoMakie` (maps,
+`geomap`), a Makie backend for the 3-D views and to display or save figures (`CairoMakie` for
+files, `GLMakie` for interactive windows; either one enables `meshview`, `occview`,
+`occanimate`), `HTTP` (Horizons, Gaia, SBDB, MPC), `SPICE` (kernels).
 
 ## Quick start
 
@@ -114,7 +116,7 @@ confidence_interval(r, :oblateness)                       # from the χ² profil
 check_negative_chords(ev, ellipse_outline(; equatorial_radius=260.0); center=(r[:center_f][1], r[:center_g][1]))
 
 # maps
-import CairoMakie                                         # backend for saving Makie figures
+import GeoMakie, CairoMakie                               # geomap; backend for saving Makie figures
 CairoMakie.save("map.png", geomap(r; window=600, projection="+proj=laea +lon_0=138 +lat_0=36",
                                   limits=(120, 155, 25, 45)))  # borders, capitals, numbered stations
 geomap(r; observer_labels=:name, resolution=10)          # names on the map, 1:10m Natural Earth

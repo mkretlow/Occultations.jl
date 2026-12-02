@@ -10,7 +10,7 @@
 #   <name>_globe.png              the post-fit path on the globe: Earth limb, night side, terminator
 
 using Occultations, Printf, Plots
-import CairoMakie
+import GeoMakie, CairoMakie            # geomap (package extension); saving the figures
 
 """
     standard_figures(name, fit; out, posterior=nothing, event=1, title=<event name>,

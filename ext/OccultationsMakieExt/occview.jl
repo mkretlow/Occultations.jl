@@ -4,15 +4,16 @@ module OccViews
 # body oriented at the event, with the chords, the Sun, the rotational light curve, sliders
 # for the phase, the event and the parameters (live χ²), and animations.
 
-using ..Occultations
-using ..Occultations: LimbFit, LimbPosterior, LimbProblem, EllipsoidLimb, MeshLimb, ContactBinaryEllipsoids, Ellipsoid,
+using Occultations
+using Occultations: LimbFit, LimbPosterior, LimbProblem, EllipsoidLimb, MeshLimb, ContactBinaryEllipsoids, Ellipsoid,
                       BilobedEllipsoid, TriMesh, ellipsoid_mesh,
                       chord_path, isnegative, ispositive, outline_points, project, area, earth_heliocentric, samples
 using LinearAlgebra
 using Printf
 using Random
 using Makie
-import ..Occultations: occview, occanimate
+import Occultations: occview, occanimate
+import ..MeshViews                    # _sky_compass! (sibling module of the extension)
 
 const O = Occultations
 const GB = Makie.GeometryBasics
@@ -157,7 +158,7 @@ function _occview(p::LimbProblem, v0::Vector{Float64}; event::Integer=1, explore
     right = fig[1, 2] = GridLayout()
     ax2 = Axis(right[1, 1]; aspect=DataAspect(), xreversed=true, xlabel="f (km)", ylabel="g (km)",
                title="sky plane")
-    Occultations.MeshViews._sky_compass!(ax2)
+    MeshViews._sky_compass!(ax2)
     axl = Axis(right[2, 1]; xlabel="rotational phase (0 = maximum before the event)", ylabel="Δmag (projected area; brighter ↑)",
                yreversed=true,
                title="rotational light curve")

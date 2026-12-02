@@ -13,7 +13,7 @@ The package is organised in layers; each depends only on the ones above it.
 | `photometry/` | `LightCurve` (immutable), diffraction model, `Atmosphere` ray tracing, `TimingProblem` |
 | `event/` | `Contact`, `Chord`, `Event`, and **`Track`s**: each observer's path (f, g)(t) from the full reduction, stored as Chebyshev polynomials (≪ 1 m), so that fits never touch ephemerides |
 | `limb/` | `LimbModel`s and the `LimbProblem` (contacts, negative chords, light curves, amplitudes, clock offsets) and their results |
-| `plots/` | Plots recipes; maps with GeoMakie (`geomap`, module `GeoMaps`); Makie mesh viewer (module `MeshViews`). `ext/` (package extensions, loaded with the optional package): HTTP services, SPICE |
+| `plots/` | Plots recipes and the map data (`OccMap`). `ext/` (package extensions, loaded with the optional package): maps with GeoMakie (`geomap`, `OccultationsGeoMakieExt`, module `GeoMaps`), Makie 3-D views (`meshview`, `occview`, `occanimate`; `OccultationsMakieExt`, modules `MeshViews`, `OccViews`), HTTP services, SPICE |
 
 Every fit is an `AbstractProblem` (parameters + normalised residuals), so all of them share
 the same solver, uncertainties and Bayesian sampler: a single light-curve timing fit, a 2-D

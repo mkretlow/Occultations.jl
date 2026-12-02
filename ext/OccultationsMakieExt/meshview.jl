@@ -2,13 +2,13 @@ module MeshViews
 
 # A simple 3-D viewer for shape models (triangle meshes, ellipsoids) with Makie
 
-using ..Occultations
-using ..Occultations: TriMesh, Ellipsoid, AbstractShape, Body, AbstractObserver, GEOCENTER, _epoch, sky_basis,
+using Occultations
+using Occultations: TriMesh, Ellipsoid, AbstractShape, Body, AbstractObserver, GEOCENTER, _epoch, sky_basis,
                     orientation, topocentric_vector, project, outline_points, ellipsoid_mesh, isot
 using LinearAlgebra
 using Printf
 using Makie
-import ..Occultations: meshview
+import Occultations: meshview
 
 _mesh(m::TriMesh; kw...) = m
 _mesh(e::Ellipsoid; subdivisions::Integer=4) = ellipsoid_mesh(e; subdivisions=subdivisions)

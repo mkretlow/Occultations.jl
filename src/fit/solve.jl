@@ -344,15 +344,19 @@ function _propagate(prob, F::_Free, x, C, scale; null=zeros(length(x), 0), extra
 end
 
 """
-    profile(fit, name; values=nothing, n=21, width=4) -> (values, chi2)
+    profile(fit, name; values=nothing, n=21, width=4, seed=1) -> (values, chi2)
 
 Profile χ² of parameter `name`: for each value (default `n` values within ±`width` σ of the
 best fit) the parameter is fixed and all others are refitted. The interval where
 `Δχ² ≤ 1` is the 1σ confidence interval (asymmetric errors are revealed this way).
 Values outside the parameter's bounds, and inadmissible values of a problem without other
 free parameters, give `Inf`; a refit that fails gives `NaN`.
+
+Each refit starts from the best fit; where that start is inadmissible, `fit` searches nearby
+at random with its own generator `Xoshiro(seed)`, created anew for every value. The profile is
+thus a deterministic function of the value, independent of the global random state.
 """
-function profile(r::FitResult, name::Symbol; values=nothing, n::Integer=21, width::Real=4.0)
+function profile(r::FitResult, name::Symbol; values=nothing, n::Integer=21, width::Real=4.0, seed::Integer=1)
     prob = r.problem
     ps = parameters(prob)
     i = findfirst(p -> p.name == name, ps)
@@ -374,7 +378,7 @@ function profile(r::FitResult, name::Symbol; values=nothing, n::Integer=21, widt
                 rr === nothing ? Inf : sum(abs2, rr)
             else
                 try
-                    fit(prob; starts=1).chi2
+                    fit(prob; starts=1, rng=Random.Xoshiro(seed)).chi2
                 catch
                     NaN
                 end
@@ -389,22 +393,23 @@ function profile(r::FitResult, name::Symbol; values=nothing, n::Integer=21, widt
 end
 
 """
-    confidence_interval(fit, name; level=1) -> (lower, upper)
+    confidence_interval(fit, name; level=1, maxwidth=10, seed=1) -> (lower, upper)
 
 `level`-σ confidence interval of a parameter from its χ² profile (`Δχ² ≤ level²`),
 found by bisection on each side (`(value, value)` for a fixed parameter). A side is `±Inf` if Δχ² stays below `level²` out to
 `maxwidth × level` σ (unbounded there), and at most the parameter's bound. Profile values whose
 refit fails (e.g. from an inadmissible start far from the best fit) are treated as beyond the
 domain and the search backs off towards the best fit; a side is `NaN` only if Δχ² stays below
-`level²` up to such values. The search needs a finite σ of the fit.
+`level²` up to such values. The search needs a finite σ of the fit. The result is reproducible:
+the refits do not use the global random state (`seed`: see [`profile`](@ref)).
 """
-function confidence_interval(r::FitResult, name::Symbol; level::Real=1, maxwidth::Real=10)
+function confidence_interval(r::FitResult, name::Symbol; level::Real=1, maxwidth::Real=10, seed::Integer=1)
     v0, σ = r[name]
     i = findfirst(==(name), r.names)
     i !== nothing && !r.free[i] && return (v0, v0)                # a fixed parameter
     isfinite(σ) && σ > 0 || throw(ArgumentError("confidence_interval: σ($name) = $σ; the fit does not constrain it"))
     target = r.chi2 + level^2
-    χ(v) = profile(r, name; values=[v])[2][1]
+    χ(v) = profile(r, name; values=[v], seed=seed)[2][1]
     # A refit that fails (NaN), typically from an inadmissible start far from the best fit (e.g. an
     # emersion fixed before the immersion of a timing fit), is treated as beyond the domain: the
     # search backs off towards the best fit (`wall`), and in the bisection counts as above `target`.

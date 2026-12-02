@@ -58,7 +58,7 @@ cornerplot(post; vars=[:equatorial_radius, :oblateness], axislabels=Dict(:equato
 confidence_interval(r, :oblateness)                       # from the χ² profile
 
 # maps
-import CairoMakie                                         # backend for saving Makie figures
+import GeoMakie, CairoMakie                               # geomap; backend for saving Makie figures
 CairoMakie.save("varda_map.png", geomap(r; window=600, projection="+proj=laea +lon_0=-110 +lat_0=38",
                                         limits=(-130, -85, 25, 50)))
 CairoMakie.save("varda_globe.png", geomap(r; projection="+proj=ortho +lon_0=-110 +lat_0=30"))

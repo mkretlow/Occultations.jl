@@ -126,7 +126,9 @@ Private = false
 ## Plots and maps
 
 Plots.jl recipes (`plot(fit)`, `plot(posterior)`, `plot(lightcurve)`, …), maps with GeoMakie
-and 3-D views with Makie.
+and 3-D views with Makie. `geomap` needs `using GeoMakie`; `meshview`, `occview` and
+`occanimate` need a Makie backend (`using CairoMakie` or `using GLMakie`): their methods are in
+package extensions.
 
 ```@autodocs
 Modules = [Occultations]
@@ -136,7 +138,11 @@ Private = false
 
 ```@docs
 geomap
+geomap(::OccMap)
+geomap(::OccMap, ::OccMap)
 meshview
+meshview(::AbstractShape)
+meshview(::Body, ::Any)
 occview
 occanimate
 ```

@@ -94,7 +94,7 @@ Publication-quality map of an occultation path with GeoMakie (map projections vi
 Natural Earth coastlines and land, as cartopy in Python). `x` is an [`Event`](@ref), a limb
 fit or an [`OccMap`](@ref). Display or save the figure with a Makie backend, e.g.
 `import CairoMakie; CairoMakie.save("map.png", geomap(fit))`. See `geomap(::OccMap)` for the
-keywords.
+keywords. Requires `using GeoMakie` (package extension).
 """
 function geomap end
 
@@ -138,9 +138,9 @@ of `file`: `.mp4`, `.gif`, `.webm`, …).
 """
 function occanimate end
 
-include("plots/geomap.jl")         # module GeoMaps: geomap (GeoMakie)
-include("plots/meshview.jl")       # module MeshViews: meshview (Makie)
-include("plots/occview.jl")        # module OccViews: occview, occanimate (Makie)
+# The methods of geomap, meshview, occview and occanimate are in package extensions:
+# ext/OccultationsGeoMakieExt (loaded with GeoMakie) and ext/OccultationsMakieExt (loaded
+# with Makie, e.g. by CairoMakie or GLMakie), so the package itself loads without a graphics stack.
 
 # time and angles
 export Epoch, isot, tdb_jd, tt_jd, utc_jd, julian_year, parse_ra, parse_dec, format_ra, format_dec,
@@ -188,5 +188,20 @@ export AbstractProblem, Param, Prior, Gaussian, Flat, LogPrior, isotropic_pole, 
        sample, Posterior, samples, summarize, derived_samples, derived_summary, autocorrelation_time, cornerplot
 # maps
 export OccMap, occ_map, substellar_point, geomap, meshview, occview, occanimate
+
+# a hint when a plotting function is called before its package extension is loaded
+function __init__()
+    Base.Experimental.register_error_hint(MethodError) do io, exc, _, _
+        f = exc.f
+        if f === geomap && Base.get_extension(@__MODULE__, :OccultationsGeoMakieExt) === nothing
+            print(io, "\n`geomap` is defined in a package extension: run `using GeoMakie` first ",
+                  "(and `using CairoMakie` or `using GLMakie` to save or display the figure).")
+        elseif (f === meshview || f === occview || f === occanimate) &&
+               Base.get_extension(@__MODULE__, :OccultationsMakieExt) === nothing
+            print(io, "\n`", nameof(f), "` is defined in a package extension: run `using CairoMakie` ",
+                  "(static images) or `using GLMakie` (interactive) first.")
+        end
+    end
+end
 
 end # module

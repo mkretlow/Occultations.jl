@@ -3,11 +3,11 @@ module GeoMaps
 # Cartopy-like maps of occultation paths with GeoMakie: PROJ projections, Natural Earth
 # land, coastlines, country borders and capitals, the shadow band, time marks, observers
 
-using ..Occultations
-using ..Occultations: OccMap, isot, LimbFit
+using Occultations
+using Occultations: OccMap, isot, LimbFit
 using GeoMakie
 using Printf
-import ..Occultations: geomap
+import Occultations: geomap
 
 const GB = GeoMakie.GeometryBasics
 const NE = GeoMakie.NaturalEarth
