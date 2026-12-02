@@ -116,9 +116,12 @@ end
     geocentric(star, t; offset=nothing) -> (ra, dec)
 
 Astrometric geocentric ICRS position [deg] of the star at `t`: space motion
-plus annual parallax (no aberration or light deflection, which are common to
-the star and the occulting body). `offset` is an optional observer position
-relative to the geocentre [km] (e.g. a spacecraft), included in the parallax.
+plus annual parallax, without aberration (common to the star and the occulting
+body) and without gravitational light deflection. Deflection is *not* common to
+both: the starlight is deflected more than the light of a body at a finite distance.
+[`positionv`](@ref) and the other occultation geometry add the difference
+(`deflection = true`). `offset` is an optional observer position relative to the
+geocentre [km] (e.g. a spacecraft), included in the parallax.
 """
 function geocentric(s::Star, t; offset=nothing)
     t = _epoch(t)

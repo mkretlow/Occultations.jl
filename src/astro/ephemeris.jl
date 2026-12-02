@@ -182,9 +182,14 @@ function _kepler(M, e)
 end
 
 "Heliocentric ICRS position [au] at TDB Julian date `jd`."
-function heliocentric_position(k::EphemKeplerian, jd::Real)
+heliocentric_position(k::EphemKeplerian, jd::Real) = _heliocentric_position(k, jd - k.epoch_tdb)
+
+# heliocentric position `days` (TDB) after the epoch of the elements; the time difference is
+# formed from the two-part date by the caller, so that it keeps µs resolution (a single Float64
+# Julian date resolves only 40 µs, i.e. ~0.2 m and velocity noise of ~1e-4 km/s)
+function _heliocentric_position(k::EphemKeplerian, days::Real)
     n = sqrt(GM_SUN_AU3_D2 / k.a^3)                      # rad/day
-    M = mod2pi(k.M * DEG2RAD + n * (jd - k.epoch_tdb))
+    M = mod2pi(k.M * DEG2RAD + n * days)
     E = _kepler(M, k.e)
     xo = k.a * (cos(E) - k.e)
     yo = k.a * sqrt(1 - k.e^2) * sin(E)
@@ -198,14 +203,14 @@ end
 
 function _geocentric_vector(k::EphemKeplerian, t::Epoch)
     t1, t2 = tdb_jd(t)
-    jd = t1 + t2
+    days = (t1 - k.epoch_tdb) + t2
     pvh, _ = ERFA.epv00(t1, t2)
     rE = pvh[1]
     τ = 0.0
-    v = heliocentric_position(k, jd) .- rE
+    v = _heliocentric_position(k, days) .- rE
     for _ in 1:3
         τ = norm(v) * AU_KM / C_KMS / DAY_S
-        v = heliocentric_position(k, jd - τ) .- rE
+        v = _heliocentric_position(k, days - τ) .- rE
     end
     return v .* AU_KM
 end

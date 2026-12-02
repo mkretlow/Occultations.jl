@@ -668,17 +668,87 @@ function _phot_body(p::LimbProblem, d::_PhotData, O::Outline, v, rings; shift=(0
     τs = texp > 0 ? vcat(τ0[1] - texp, τ0, τ0[end] + texp) : τ0
     h(τ) = ((f, g) = d.tr(τ); signed_distance(O, f - cf, g - cg))
     hs = h.(τs)
+    # closest approach to the limb along the track: golden section between the neighbours of the
+    # nearest sample (continuous in the parameters, also when no sample lies inside the limb)
+    j = argmin(hs)
+    a, b = τs[max(j - 1, 1)], τs[min(j + 1, length(τs))]
+    lo, hi = a, b
+    for _ in 1:60
+        m1, m2 = lo + 0.381966 * (hi - lo), lo + 0.618034 * (hi - lo)
+        h(m1) < h(m2) ? (hi = m2) : (lo = m1)
+    end
+    τm = (lo + hi) / 2
+    hm = h(τm)
+    # Grazes and near misses of a body much larger than the Fresnel scale: the limb is a straight
+    # edge across the Fresnel zone, and the intensity follows from the normal distance of the star
+    # to the limb along the (curved) track. Near the limb the star is at ~25 % intensity whether it
+    # passes just inside or just outside, so this model is continuous through the tangency, where
+    # the contact model below (a chord of normal width → 0) lets the dip vanish abruptly. Blended
+    # smoothly into the contact model for deeper chords, tapered to 1 for wider misses.
+    F = fresnel_scale(lc.optics.λ + lc.optics.Δλ / 2, d.tr.dist)
+    if equivalent_radius(O) > _GRAZE_RADIUS_F * F
+        Dg = _GRAZE_DEPTH_F * F + d.star_diam
+        Dm = _GRAZE_MISS_F * F + d.star_diam
+        if -2Dg < hm < Dm
+            G = _graze_flux(d, O, cf, cg, τ0, texp, F, τm)
+            wm = hm <= Dm / 2 ? 1.0 : _smoothstep((Dm - hm) / (Dm / 2))
+            G = 1 .- wm .* (1 .- G)
+            hm >= -Dg && return G, w
+            wg = _smoothstep((hm + 2Dg) / Dg)
+            return wg .* G .+ (1 - wg) .* _contact_flux(d, O, cf, cg, dt, τs, hs, h, τm, hm, n, texp), w
+        end
+    end
+    return _contact_flux(d, O, cf, cg, dt, τs, hs, h, τm, hm, n, texp), w
+end
+
+const _GRAZE_RADIUS_F = 20.0    # graze model for bodies with an equivalent radius above 20 Fresnel scales
+const _GRAZE_DEPTH_F = 3.0      # … chords up to 3 F (+ stellar diameter) deep, blended into the contact model to 6 F
+const _GRAZE_MISS_F = 30.0      # … misses up to 30 F (tapered from 15 F): beyond, the diffraction is negligible
+
+# smooth step: 0 for x ≤ 0, 1 for x ≥ 1, with zero slope at both ends
+_smoothstep(x) = (y = clamp(x, zero(x), one(x)); y * y * (3 - 2y))
+
+# light curve of a graze or near miss: straight-edge diffraction at the normal distance of the star
+# from the limb, averaged over each exposure along the track in linear pieces (exact Fresnel
+# averages within each piece, `_Pmean`; the number of pieces depends only on the speed and the
+# exposure, not on the parameters)
+function _graze_flux(d::_PhotData, O::Outline, cf, cg, τ0, texp, F, τm)
+    function dn(τ)
+        f, g = d.tr(τ)
+        x, y = f - cf, g - cg
+        r = hypot(x, y)
+        nx, ny = limb_normal(O, x, y)
+        return signed_distance(O, x, y) * (nx * x + ny * y) / r     # radial → normal distance
+    end
+    T = _transmission(1.0)
+    speed = hypot(velocity(d.tr, τm)...)
+    ns = texp > 0 ? clamp(ceil(Int, speed * texp / (F / 2)), 1, 64) : 0
+    return map(τ0) do τk
+        ns == 0 && return _Pmean(d.profile, T, dn(τk), dn(τk))
+        acc = 0.0
+        x0 = dn(τk - texp / 2)
+        for s in 1:ns
+            x1 = dn(τk + texp * (s / ns - 0.5))
+            acc += _Pmean(d.profile, T, x0, x1)
+            x0 = x1
+        end
+        acc / ns
+    end
+end
+
+# light curve from the contacts with the limb (immersion and emersion on the track, diffraction at
+# straight edges crossed at the normal velocities, or an opaque strip for short events)
+function _contact_flux(d::_PhotData, O::Outline, cf, cg, dt, τs, hs, h, τm, hm, n, texp)
+    lc = d.lc
     ie = findfirst(i -> hs[i] >= 0 && hs[i+1] < 0, 1:length(τs)-1)
     ix = findlast(i -> hs[i] < 0 && hs[i+1] >= 0, 1:length(τs)-1)
-    function root(i)
-        lo, hi = τs[i], τs[i+1]
-        hlo = hs[i]
-        for _ in 1:40
-            m = (lo + hi) / 2
-            hm = h(m)
-            (hm >= 0) == (hlo >= 0) ? ((lo, hlo) = (m, hm)) : (hi = m)
+    function bisect(x0, x1)                           # h(x0) and h(x1) on different sides of the limb
+        s0 = h(x0) >= 0
+        for _ in 1:50
+            m = (x0 + x1) / 2
+            (h(m) >= 0) == s0 ? (x0 = m) : (x1 = m)
         end
-        return (lo + hi) / 2
+        return (x0 + x1) / 2
     end
     function vn(τ)
         f, g = d.tr(τ)
@@ -686,26 +756,24 @@ function _phot_body(p::LimbProblem, d::_PhotData, O::Outline, v, rings; shift=(0
         vf, vg = velocity(d.tr, τ)
         return max(abs(vf * nx + vg * ny), 1e-3)
     end
-    τi = ie === nothing ? (hs[1] < 0 ? -Inf : NaN) : root(ie)
-    τe = ix === nothing ? (hs[end] < 0 ? Inf : NaN) : root(ix)
+    τi = ie === nothing ? (hs[1] < 0 ? -Inf : NaN) : bisect(τs[ie], τs[ie+1])
+    τe = ix === nothing ? (hs[end] < 0 ? Inf : NaN) : bisect(τs[ix], τs[ix+1])
     if isnan(τi) || isnan(τe)
-        # no sample inside the limb: an event shorter than the sampling can still lie between two
-        # samples; its contacts on the (locally straight) track at the sample nearest to the limb
+        # no sample inside the limb (all hs ≥ 0): an event shorter than the sampling can still lie
+        # between two samples. Its contacts are found on both sides of the refined closest approach
+        # by bisection on the track, so that they change continuously with the parameters (a straight
+        # track through the nearest sample made them jump when that sample changed).
+        hm >= 0 && return ones(n)
         j = argmin(hs)
-        f0, g0 = d.tr(τs[j])
-        vf, vg = velocity(d.tr, τs[j])
-        iv = intervals(O, f0 - cf, g0 - cg, vf, vg)
-        isempty(iv) && return ones(n), w
-        τi, τe = τs[j] + iv[1][1], τs[j] + iv[1][2]
-        (τe < τs[1] || τi > τs[end]) && return ones(n), w
+        τi, τe = bisect(τs[max(j - 1, 1)], τm), bisect(τs[min(j + 1, length(τs))], τm)
+        (τe < τs[1] || τi > τs[end]) && return ones(n)
     end
-    isinf(τi) && isinf(τe) && return zeros(n), w     # the whole window inside the limb
+    isinf(τi) && isinf(τe) && return zeros(n)         # the whole window inside the limb
     vi = isfinite(τi) ? vn(τi) : vn(τe)
     ve = isfinite(τe) ? vn(τe) : vi
     ti, te = τi - d.off - dt, τe - d.off - dt
-    I = _model_intensity(lc.time, ti, te, vi, ve, exptime(lc), d.profile, d.tr.dist, d.star_diam,
-                         lc.optics.λ, lc.optics.Δλ, 1.0)
-    return I, w
+    return _model_intensity(lc.time, ti, te, vi, ve, texp, d.profile, d.tr.dist, d.star_diam,
+                            lc.optics.λ, lc.optics.Δλ, 1.0)
 end
 
 function derived(p::LimbProblem, v)

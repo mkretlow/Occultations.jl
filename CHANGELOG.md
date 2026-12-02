@@ -4,6 +4,57 @@ All notable changes to Occultations.jl are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Earth orientation (IERS EOP)**: `read_eop` reads the IERS `finals` series (UT1 − UTC, polar
+  motion, measured/predicted flags) into an `EOPTable`; `set_eop!` sets it for all computations,
+  `earth_orientation(t)` reports the values used and whether they are measured. All functions that
+  took `dut1` (`gcrs_position`, `positionv`, `topocentric_vector`, `altaz`, `sidereal_time`,
+  `shadow_path`, `substellar_point`, `occ_map`, `celestial_to_terrestrial`) also accept `xp`, `yp`
+  (polar motion, arcsec) and `eop`. Explicit values take precedence, then `eop=`, then the table
+  set with `set_eop!`, then 0 as before. Without UT1 − UTC an observer can be off by up to ~400 m,
+  without polar motion by ~10 m. Checked against SPICE (NAIF ITRF93 high-precision kernel) for
+  lunar occultations: contact times within 0.2 ms.
+- **Differential gravitational light deflection** by the Sun, Jupiter and Saturn in the occultation
+  geometry (`positionv`, `_fg_at` and everything built on it: tracks, fits, `closest_approach`,
+  `predict`, `shadow_path`, `occ_map`), keyword `deflection=true`. Star and body were both taken
+  without deflection, but the starlight is deflected more than the light of a body at a finite
+  distance: e.g. 1.9 mas (2.1 km) for a main-belt asteroid at quadrature, 0.02–0.1 mas (0.5–3 km)
+  for a TNO, 1.6 mas for a star 10 Jupiter radii from Jupiter, metres for the Moon. Not applied to
+  `EphemPlane` (its elements define the geometry). `deflection=false` restores the previous results.
+
+### Changed
+
+- Results of the occultation geometry change by the light deflection above (up to a few mas;
+  shifts of the shadow, the chords and the astrometry, not of the fitted shapes). The `dut1`
+  keywords default to `nothing` (meaning: from the EOP table if set, else 0).
+
+### Fixed
+
+- **Dates from 2027 on**: `Epoch` arithmetic (`t + s`, used by `positionv`, `closest_approach`,
+  `shadow_path`, `predict`, …) failed with `AssertionError`, and UT1 (`ut1_jd`, observer positions)
+  likewise. ERFA flags dates more than five years after its leap-second table (ERFA 2.0.0: from
+  2027) as "dubious year"; ERFA.jl asserted on that status or printed a warning on every call. The
+  package now calls these ERFA routines directly, accepts that status silently (UTC − TAI is held
+  constant after the last tabulated leap second, 2017-01-01) and still rejects invalid dates.
+- **Light curves of grazes** (photometric limb fits): for a body much larger than the Fresnel
+  scale, a chord close to the tangency was modelled as an opaque strip of vanishing normal width,
+  so the dip faded and vanished abruptly when the track no longer touched the outline; the
+  contacts of events between two samples were taken on a straight track through the nearest
+  sample and jumped with it. Joint light-curve fits stopped on the resulting steps of χ² (the
+  "double star (photometry)" fit converged at χ² 2400–3600 instead of 2030). Grazes and near
+  misses (chord depth < 3 F, misses < 30 F, plus the stellar diameter; bodies with R > 20 F) now
+  use straight-edge diffraction at the normal distance of the star to the limb along the curved
+  track, exposure-averaged exactly in linear pieces: continuous through the tangency, ≈ 25 %
+  intensity at the limb, bright fringes for near misses. Blended smoothly into the contact model
+  for chords 3–6 F deep; deep chords and small bodies are unchanged. Contacts of short events are
+  bisected on the track around the refined closest approach.
+- `EphemKeplerian`: the time since the epoch of the elements was formed from a single Float64
+  Julian date (40 µs resolution), which made positions jump by ~0.2 m and finite-difference
+  velocities noisy at the 1e-4 km/s level; it is now formed from the two-part date.
+
 ## [0.2.0] – 2026-12-02
 
 ### Added

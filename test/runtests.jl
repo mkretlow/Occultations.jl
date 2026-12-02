@@ -48,11 +48,109 @@ Occultations.derived(p::ToyProblem, v) = length(v) == 1 ? (twice=2v[1],) : (twic
 
 @testset "Occultations.jl" begin
 
+@testset "Earth orientation (IERS EOP)" begin
+    tab = read_eop(joinpath(@__DIR__, "data", "finals2000A_excerpt.txt"))
+    @test length(tab.mjd) == 20 && tab.source == "finals2000A_excerpt.txt"
+    # the leap second of 2017-01-01: UT1 − UTC continuous within the day, +1 s step at 0h UTC
+    d1 = earth_orientation(Epoch("2016-12-31T23:59:59"); eop=tab).dut1
+    d2 = earth_orientation(Epoch("2017-01-01T00:00:00"); eop=tab).dut1
+    @test d2 - d1 ≈ 1.0 atol = 1e-5
+    @test abs(earth_orientation(Epoch("2016-12-31T12:00:00"); eop=tab).dut1 - d1) < 1e-3
+    # linear interpolation at noon between two days, polar motion in arcsec
+    k = findfirst(==(57751.0), tab.mjd)
+    v = eop_at(tab, Epoch("2016-12-29T12:00:00"))     # MJD 57751.5
+    @test v.dut1 ≈ (tab.dut1[k] + tab.dut1[k+1]) / 2 && v.xp ≈ (tab.xp[k] + tab.xp[k+1]) / 2 && v.measured
+    # measured (I) / predicted (P) boundary of this file: 2026-11-26 measured, 2026-11-27 predicted
+    @test eop_at(tab, Epoch("2026-11-26T00:00:00")).measured
+    @test !eop_at(tab, Epoch("2026-11-26T12:00:00")).measured && !eop_at(tab, Epoch("2026-11-28")).measured
+    @test_throws ArgumentError eop_at(tab, Epoch("2016-01-01"))
+    @test_logs (:warn, r"ends at MJD") eop_at(tab, Epoch("2027-06-01"))
+    # precedence: explicit values > eop= > set_eop! > 0
+    t = Epoch("2017-01-01T06:00:00")
+    @test earth_orientation(t).source == "none" && earth_orientation(t).dut1 == 0
+    @test earth_orientation(t; dut1=0.2).dut1 == 0.2
+    obs = Observer("site", 10.0, 50.0, 300.0)
+    old = set_eop!(tab)
+    try
+        e = earth_orientation(t)
+        @test e.source == tab.source && e.measured && e.dut1 ≈ eop_at(tab, t).dut1
+        x = earth_orientation(t; dut1=0.0)
+        @test x.dut1 == 0 && x.xp == e.xp && !x.measured && startswith(x.source, "explicit")
+        # the global table, eop= and the explicit values give the same observer position
+        r = gcrs_position(obs, t)
+        @test r == gcrs_position(obs, t; eop=tab) == gcrs_position(obs, t; dut1=e.dut1, xp=e.xp, yp=e.yp, eop=nothing)
+        # UT1 − UTC = +0.59 s alone moves the site by 0.59 s × 465 m/s × cos 50° = 176 m; polar motion
+        # (≈ 0.3″, ≈ 9 m) is added in another direction
+        @test 1e3 * norm(r - gcrs_position(obs, t; dut1=0.0)) ≈ 176.4 atol = 1
+        @test 5 < 1e3 * norm(r - gcrs_position(obs, t; xp=0.0, yp=0.0)) < 12
+        p = positionv(Star(100.0, 20.0), EphemKeplerian(43.0, 0.1, 5.0, 100.0, 50.0, 0.0, Epoch(2017, 1, 1)), obs, t)
+        q = positionv(Star(100.0, 20.0), EphemKeplerian(43.0, 0.1, 5.0, 100.0, 50.0, 0.0, Epoch(2017, 1, 1)), obs, t;
+                      dut1=e.dut1, xp=e.xp, yp=e.yp)
+        @test p.f == q.f && p.g == q.g
+    finally
+        set_eop!(old)
+    end
+    @test default_eop() === old
+end
+
+@testset "differential light deflection" begin
+    O = Occultations
+    t = Epoch("2024-03-20T12:00:00")
+    t1, t2 = O.tdb_jd(t)
+    pvh, pvb = O.ERFA.epv00(t1, t2)
+    sun_p, sun_v = pvb[1] .- pvh[1], pvb[2] .- pvh[2]
+    eh = O.earth_heliocentric(t)
+    # the star alone (source at infinity) by the Sun = ERFA ldsun
+    us = normalize([0.3, -0.8, 0.5])
+    @test O._deflect(us, 1.0, 1e-6, sun_p, sun_v, pvb[1], nothing) ≈ O.ERFA.ldsun(us, eh ./ norm(eh), norm(eh)) atol = 1e-15
+    # a main-belt body 1.5 au away at quadrature: star − body = 1.90 mas = 2.06 km (Sun; planets negligible here)
+    pdir = normalize(cross(-eh ./ norm(eh), [0, 0, 1.0]))
+    ra, dec = mod(atand(pdir[2], pdir[1]), 360), asind(pdir[3])
+    star = Star(ra=ra, dec=dec, epoch=2024.2)
+    eph = EphemTable([t + k * 3600 for k in -24:24],
+                     reduce(hcat, [1.5 * O.AU_KM .* O.radec2vec(ra, dec) .+ [0, 0, 20.0 * k] for k in -24:24]); name="MBA")
+    q1 = positionv(star, eph, GEOCENTER, t)
+    q0 = positionv(star, eph, GEOCENTER, t; deflection=false)
+    @test hypot(q1.f - q0.f, q1.g - q0.g) ≈ 2.06 rtol = 0.01
+    @test hypot(q1.vf - q0.vf, q1.vg - q0.vg) < 1e-6                     # velocities unaffected
+    # without deflection: the astrometric geometry as before
+    us0 = O.radec2vec(geocentric(star, t)...)
+    @test collect(O._fg_at(star, eph, GEOCENTER, t; deflection=false)) ≈ collect(O._fg(us0, O.geocentric_vector(eph, t)))
+    # Jupiter: the star 10 Jupiter radii from it is deflected by 16.3 mas/10, a satellite beside Jupiter not
+    pvJ = O.ERFA.plan94(t1, t2, 5)
+    Jp, Jv = sun_p .+ pvJ[1], sun_v .+ pvJ[2]
+    dJ = norm(Jp .- pvb[1]); Js = Jp .- dJ * O._AU_LIGHT_DAYS .* Jv
+    uJ = normalize(Js .- pvb[1]); dJ = norm(Js .- pvb[1])
+    uS = normalize(uJ .+ (10 * 71492 / (dJ * O.AU_KM)) .* normalize(cross(uJ, [0, 0, 1.0])))
+    dstar = norm(O._deflect(uS, 1 / 1047.3486, 3e-9, Jp, Jv, pvb[1], nothing) .- uS) * O.RAD2MAS
+    dsat = norm(O._deflect(uS, 1 / 1047.3486, 3e-9, Jp, Jv, pvb[1], pvb[1] .+ dJ .* uS) .- uS) * O.RAD2MAS
+    @test dstar ≈ 1.627 atol = 0.01
+    @test dsat < 0.01
+    # an EphemPlane defines the geometry itself: not changed
+    e = EphemPlane(star, t, 100.0, 50.0, 10.0, 0.0; dist=1.5 * O.AU_KM)
+    r = positionv(star, e, GEOCENTER, t)
+    @test r.f ≈ -100 atol = 1e-6
+    @test r.g ≈ -50 atol = 1e-6
+    @test r.f == positionv(star, e, GEOCENTER, t; deflection=false).f
+end
+
 @testset "time, angles, star" begin
     e = Epoch("2020-06-03T12:30:45.123456")
     @test isot(e; digits=6) == "2020-06-03T12:30:45.123456"
     @test (e + 0.25) - e ≈ 0.25 atol = 1e-6
     @test Epoch("2017-01-01T00:00:00") - Epoch("2016-12-31T23:59:59") ≈ 2.0 atol = 1e-6
+    # dates after ERFA's leap-second table + 5 years ("dubious year", from 2027 with ERFA 2.0.0): arithmetic,
+    # UT1 and observer positions work silently, UTC − TAI constant; invalid dates still throw (2026-12-02)
+    tf = Epoch(2031, 3, 1, 12)
+    @test_logs (@test isot(tf + 60) == "2031-03-01T12:01:00.0000")
+    @test (tf + 3600.25) - tf ≈ 3600.25 atol = 1e-6
+    @test Epoch("2031-01-01T00:00:00") - Epoch("2030-12-31T23:59:59") ≈ 1.0 atol = 1e-6
+    @test (Occultations.tai_jd(tf)[1] - tf.jd1 + Occultations.tai_jd(tf)[2] - tf.jd2) * 86400 ≈ 37.0 atol = 1e-6
+    @test_logs (@test isapprox(Occultations.ut1_jd(tf; dut1=0.3)[2] - tf.jd2, 0.3 / 86400; atol=1e-12))
+    @test_logs (@test norm(gcrs_position(Observer("x", 10.0, 50.0, 100.0), tf; dut1=-0.2)) ≈ 6366.0 atol = 5)
+    @test_logs (@test isfinite(positionv(Star(100.0, 20.0), EphemKeplerian(43.0, 0.1, 5.0, 100.0, 50.0, 0.0, Epoch(2026, 1, 1)),
+                                         Observer("x", 10.0, 50.0, 100.0), tf; dut1=0.1).vf))
+    @test_throws Occultations.ERFA.ERFAException Epoch(2031, 13, 1)
     @test parse_ra("12 30 00") ≈ 187.5
     @test parse_dec("-12 30 00") ≈ -12.5
     s = Star(10.0, 20.0; pmra=100.0, pmdec=-50.0, parallax=10.0, epoch=2016.0)
@@ -1191,6 +1289,32 @@ end
     @test r[:equatorial_radius][1] ≈ 160 atol = 4r[:equatorial_radius][2] + 5
     @test r[:star_dmag][1] ≈ 2.5log10(3) atol = 0.1
     @test_throws ArgumentError LimbProblem(ev; double_star=true, photometry=false)
+end
+
+@testset "graze light curves (continuity through tangency)" begin
+    # a large body (R ≫ F) moved across a chord from 12 km deep to a 3 km miss: the model light curve
+    # must change continuously (a chord of vanishing normal width made the dip vanish abruptly at the
+    # tangency, and fits stopped on the steps; 2026-12-02), and at the tangency the star is at the
+    # straight-edge intensity ≈ 1/4
+    body, star, ev, lon0, lat0 = scene(; radius=200.0)
+    tt = collect(-30:0.2:30.0)
+    push!(ev, Chord("G", Observer("G", lon0, lat0, 0.0), LightCurve(tt, ones(length(tt)); tref=ev.tref, σ=0.02, exptime=0.2, name="G")))
+    P = LimbProblem(ev; photometry=true, init=Dict(:center_f => 0.0, :center_g => 0.0, :equatorial_radius => 200.0, :oblateness => 0.0))
+    nm = [q.name for q in parameters(P)]
+    i_f, i_g = findfirst(==(:center_f), nm), findfirst(==(:center_g), nm)
+    v = [q.value for q in parameters(P)]
+    d = P.photometry[1]
+    vf0, vg0 = velocity(d.tr, d.off)
+    u = (-vg0, vf0) ./ hypot(vf0, vg0)                # perpendicular to the track (through the centre)
+    model(s) = (w = copy(v); w[i_f] = u[1] * (200 + s); w[i_g] = u[2] * (200 + s);
+                Occultations._phot_model(P, d, Occultations._outlines(P, w)[1], w)[1])
+    ss = -12:0.1:3
+    Σ = [sum(1 .- model(s)) for s in ss]
+    @test maximum(abs.(diff(Σ))) < 1.0
+    @test maximum(abs(Σ[k+1] - 2Σ[k] + Σ[k-1]) for k in 2:length(Σ)-1) < 0.3
+    @test 0.2 < minimum(model(0.0)) < 0.3
+    @test minimum(model(-0.5)) < minimum(model(0.0)) < minimum(model(0.5))
+    @test minimum(model(-12.0)) < 1e-3 && minimum(model(30.0)) > 0.97
 end
 
 @testset "profiles, singular covariance, short events in light curves" begin

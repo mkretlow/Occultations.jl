@@ -47,6 +47,27 @@ Private = false
 AbstractObserver
 ```
 
+## Earth orientation
+
+UT1 − UTC and polar motion for ground-based observers. Without them an observer position can be
+off by up to ~400 m (UT1 − UTC) and ~10 m (polar motion). Load the IERS series once:
+
+```julia
+set_eop!(read_eop("finals2000A.all"))   # https://datacenter.iers.org/data/9/finals2000A.all
+```
+
+All functions that take `dut1` also accept `xp`, `yp` and `eop`; explicit values take precedence.
+
+```@autodocs
+Modules = [Occultations]
+Pages = ["astro/eop.jl"]
+Private = false
+```
+
+```@docs
+Occultations.celestial_to_terrestrial
+```
+
 ## Geometry, shadow paths and predictions
 
 ```@autodocs

@@ -132,11 +132,19 @@ function offset_radec(ra::Real, dec::Real, dα::Real, dδ::Real)
     return r, d
 end
 
-"Rotation matrix ITRS -> GCRS transpose (i.e. `GCRS = M' * ITRS` with `M = c2t`)."
-function celestial_to_terrestrial(t::Epoch; dut1::Real=0.0, xp::Real=0.0, yp::Real=0.0)
+"""
+    celestial_to_terrestrial(t; dut1=nothing, xp=nothing, yp=nothing, eop=nothing) -> M
+
+Rotation matrix GCRS → ITRS (IAU 2006/2000A, ERFA `c2t06a`), so `ITRS = M * GCRS` and
+`GCRS = M' * ITRS`. UT1 − UTC `dut1` [s] and polar motion `xp`, `yp` [arcsec] come from
+[`earth_orientation`](@ref): explicit values, the table `eop`, the table set with
+[`set_eop!`](@ref), or 0.
+"""
+function celestial_to_terrestrial(t::Epoch; dut1=nothing, xp=nothing, yp=nothing, eop=nothing)
+    v = earth_orientation(t; dut1=dut1, xp=xp, yp=yp, eop=eop)
     tt1, tt2 = tt_jd(t)
-    u1, u2 = ut1_jd(t; dut1=dut1)
-    return ERFA.c2t06a(tt1, tt2, u1, u2, xp * ARCSEC2RAD, yp * ARCSEC2RAD)
+    u1, u2 = ut1_jd(t; dut1=v.dut1)
+    return ERFA.c2t06a(tt1, tt2, u1, u2, v.xp * ARCSEC2RAD, v.yp * ARCSEC2RAD)
 end
 
 "Mean obliquity of the ecliptic (IAU 2006) at J2000 [rad]."

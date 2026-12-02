@@ -7,7 +7,7 @@ The package is organised in layers; each depends only on the ones above it.
 | Layer | Contents |
 |---|---|
 | `core/` | `Epoch` (UTC, two-part JD via ERFA), angles, constants |
-| `astro/` | `Star`, ephemerides (`EphemTable`, `EphemKeplerian`, `EphemKernel`, `EphemPlane`), `Body`, observers (`Observer`, `Spacecraft`), fundamental-plane geometry, shadow paths, predictions |
+| `astro/` | `Star`, ephemerides (`EphemTable`, `EphemKeplerian`, `EphemKernel`, `EphemPlane`), `Body`, observers (`Observer`, `Spacecraft`), Earth orientation (`EOPTable`, `read_eop`, `set_eop!`), fundamental-plane geometry with differential light deflection, shadow paths, predictions |
 | `body/` | `BodyFrame` (pole, rotation), 3-D shapes (`Ellipsoid`, `TriMesh`), their projections, **`Outline`s** (`EllipseOutline`, `PolarOutline`): the apparent limb with crossings, normals, areas |
 | `fit/` | the **generic inference engine**: `Param`s and priors, `fit` (multistart Levenberg–Marquardt, covariance, error propagation), `profile`/`confidence_interval`, `sample` (ensemble MCMC) |
 | `photometry/` | `LightCurve` (immutable), diffraction model, `Atmosphere` ray tracing, `TimingProblem` |

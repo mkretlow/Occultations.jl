@@ -1,8 +1,64 @@
+# ---------------------------------------------------------------------------
+# ERFA calls involving UTC, with status +1 ("dubious year") accepted. ERFA flags dates
+# before 1960 and more than about five years after the release of its leap-second table
+# (ERFA 2.0.0: from 2027 on) as dubious. For future dates this only means that leap seconds
+# after the last tabulated one (2017-01-01) are not known; UTC − TAI is held constant,
+# which is the standard treatment and correct as long as no new leap second is announced.
+# ERFA.jl's wrappers either `@assert` on this status (taiutc, utcut1) or `@warn` on every
+# call (utctai, dtf2d, d2dtf), so the package calls liberfa directly. Negative statuses
+# (invalid dates) still throw.
+# ---------------------------------------------------------------------------
+const _LIBERFA = ERFA.liberfa
+
+_erfa_check(i, name) = i < 0 ? throw(ERFAException("$name: unacceptable date (ERFA status $i)")) : nothing
+
+for (f, fc) in ((:_utctai, :eraUtctai), (:_taiutc, :eraTaiutc))
+    @eval function $f(a::Real, b::Real)
+        r1, r2 = Ref{Cdouble}(), Ref{Cdouble}()
+        i = ccall(($(QuoteNode(fc)), _LIBERFA), Cint, (Cdouble, Cdouble, Ref{Cdouble}, Ref{Cdouble}), a, b, r1, r2)
+        _erfa_check(i, $(string(fc)))
+        return r1[], r2[]
+    end
+end
+
+function _utcut1(a::Real, b::Real, dut1::Real)
+    r1, r2 = Ref{Cdouble}(), Ref{Cdouble}()
+    i = ccall((:eraUtcut1, _LIBERFA), Cint, (Cdouble, Cdouble, Cdouble, Ref{Cdouble}, Ref{Cdouble}), a, b, dut1, r1, r2)
+    _erfa_check(i, "eraUtcut1")
+    return r1[], r2[]
+end
+
+const _DTF2D_ERRORS = Dict(-1 => "bad year", -2 => "bad month", -3 => "bad day", -4 => "bad hour",
+                           -5 => "bad minute", -6 => "bad second")
+
+function _dtf2d(scale::AbstractString, iy, im, id, ih, imi, sec)
+    d1, d2 = Ref{Cdouble}(), Ref{Cdouble}()
+    i = ccall((:eraDtf2d, _LIBERFA), Cint,
+              (Cstring, Cint, Cint, Cint, Cint, Cint, Cdouble, Ref{Cdouble}, Ref{Cdouble}),
+              scale, iy, im, id, ih, imi, sec, d1, d2)
+    i < 0 && throw(ERFAException("Epoch: " * get(_DTF2D_ERRORS, i, "ERFA status $i") *
+                                 " ($iy-$im-$id $ih:$imi:$sec)"))
+    i >= 2 && @warn "Epoch: time after the end of the day ($iy-$im-$id $ih:$imi:$sec)"   # as ERFA.jl
+    return d1[], d2[]
+end
+
+function _d2dtf(scale::AbstractString, ndp::Integer, d1::Real, d2::Real)
+    iy, im, id = Ref{Cint}(), Ref{Cint}(), Ref{Cint}()
+    ihmsf = zeros(Cint, 4)
+    i = ccall((:eraD2dtf, _LIBERFA), Cint,
+              (Cstring, Cint, Cdouble, Cdouble, Ref{Cint}, Ref{Cint}, Ref{Cint}, Ptr{Cint}),
+              scale, ndp, d1, d2, iy, im, id, ihmsf)
+    _erfa_check(i, "eraD2dtf")
+    return iy[], im[], id[], ihmsf[1], ihmsf[2], ihmsf[3], ihmsf[4]
+end
+
 """
     Epoch
 
 An instant of time in UTC, stored as an ERFA two-part quasi Julian Date
 (`jd1 + jd2`), which keeps sub-microsecond resolution and handles leap seconds.
+Leap seconds after the last one in ERFA's table (2017-01-01) are not known: for later
+dates UTC − TAI is held constant (ERFA's "dubious year" status is accepted silently).
 
 Constructors
 
@@ -33,7 +89,7 @@ struct Epoch
 end
 
 function Epoch(y::Integer, m::Integer, d::Integer, h::Integer=0, mi::Integer=0, s::Real=0.0)
-    d1, d2 = ERFA.dtf2d("UTC", y, m, d, h, mi, Float64(s))
+    d1, d2 = _dtf2d("UTC", y, m, d, h, mi, Float64(s))
     return Epoch(d1, d2)
 end
 
@@ -62,13 +118,13 @@ function _from_scale(j1, j2, scale::Symbol)
     if scale === :utc
         return Epoch(j1, j2)
     elseif scale === :tai
-        return Epoch(ERFA.taiutc(j1, j2)...)
+        return Epoch(_taiutc(j1, j2)...)
     elseif scale === :tt
-        return Epoch(ERFA.taiutc(ERFA.tttai(j1, j2)...)...)
+        return Epoch(_taiutc(ERFA.tttai(j1, j2)...)...)
     elseif scale === :tdb
         # TT ≈ TDB - dtdb; one iteration is ample (|dtdb| < 2 ms)
         dt = ERFA.dtdb(j1, j2, mod(j2 + 0.5, 1.0), 0.0, 0.0, 0.0) / DAY_S
-        return Epoch(ERFA.taiutc(ERFA.tttai(j1, j2 - dt)...)...)
+        return Epoch(_taiutc(ERFA.tttai(j1, j2 - dt)...)...)
     else
         throw(ArgumentError("unknown time scale $scale (use :utc, :tai, :tt or :tdb)"))
     end
@@ -77,13 +133,13 @@ end
 Epoch(e::Epoch) = e
 
 "Two-part TAI Julian date."
-tai_jd(e::Epoch) = ERFA.utctai(e.jd1, e.jd2)
+tai_jd(e::Epoch) = _utctai(e.jd1, e.jd2)
 "Two-part TT Julian date."
 tt_jd(e::Epoch) = ERFA.taitt(tai_jd(e)...)
 "Two-part UTC (quasi) Julian date."
 utc_jd(e::Epoch) = (e.jd1, e.jd2)
 "Two-part UT1 Julian date for a given `dut1 = UT1 - UTC` [s]."
-ut1_jd(e::Epoch; dut1::Real=0.0) = ERFA.utcut1(e.jd1, e.jd2, Float64(dut1))
+ut1_jd(e::Epoch; dut1::Real=0.0) = _utcut1(e.jd1, e.jd2, Float64(dut1))
 
 "Two-part TDB Julian date (geocentric TDB-TT from ERFA.dtdb)."
 function tdb_jd(e::Epoch)
@@ -109,7 +165,7 @@ function Base.:+(e::Epoch, s::Real)
     t2 += s / DAY_S
     # renormalise so that the second part stays small
     k = floor(t2)
-    return Epoch(ERFA.taiutc(t1 + k, t2 - k)...)
+    return Epoch(_taiutc(t1 + k, t2 - k)...)
 end
 Base.:-(e::Epoch, s::Real) = e + (-s)
 Base.:+(s::Real, e::Epoch) = e + s
@@ -131,7 +187,7 @@ Base.broadcastable(e::Epoch) = Ref(e)
 ISO-8601 representation of `e` in UTC.
 """
 function isot(e::Epoch; digits::Integer=4)
-    iy, im, id, h, mi, s, f = ERFA.d2dtf("UTC", digits, e.jd1, e.jd2)
+    iy, im, id, h, mi, s, f = _d2dtf("UTC", digits, e.jd1, e.jd2)
     fs = digits > 0 ? "." * lpad(string(f), digits, '0') : ""
     return @sprintf("%04d-%02d-%02dT%02d:%02d:%02d", iy, im, id, h, mi, s) * fs
 end
@@ -141,7 +197,7 @@ Base.print(io::IO, e::Epoch) = print(io, isot(e))
 
 "Convert to `Dates.DateTime` (millisecond resolution)."
 function Dates.DateTime(e::Epoch)
-    iy, im, id, h, mi, s, f = ERFA.d2dtf("UTC", 3, e.jd1, e.jd2)
+    iy, im, id, h, mi, s, f = _d2dtf("UTC", 3, e.jd1, e.jd2)
     return DateTime(iy, im, id, h, mi, min(s, 59), f)
 end
 

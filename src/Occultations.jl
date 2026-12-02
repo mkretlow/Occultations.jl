@@ -54,6 +54,7 @@ include("body/outline.jl")
 include("body/composite.jl")
 include("astro/star.jl")
 include("astro/ephemeris.jl")
+include("astro/eop.jl")
 include("astro/observer.jl")
 include("astro/geometry.jl")
 include("astro/prediction.jl")
@@ -151,6 +152,7 @@ export Star, geocentric, barycentric, position_error, apparent_diameter, star_di
 export AbstractEphemeris, EphemTable, EphemKeplerian, EphemKernel, EphemPlane, parse_cora, Body, body_gm,
        geocentric_vector, topocentric_vector, ephem_radec, add_offset!, horizons_ephem, query_gaia,
        query_sbdb, hg_magnitude, apparent_magnitude
+export EOPTable, read_eop, set_eop!, default_eop, eop_at, earth_orientation
 export AbstractObserver, Observer, Spacecraft, GEOCENTER, gcrs_position, observer_from_mpc,
        parse_mpc_obscode, spacecraft_horizons, altaz, sidereal_time
 export positionv, shadow_velocity, closest_approach, shadow_path, ShadowPath, sun_altitude,

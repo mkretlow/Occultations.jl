@@ -27,13 +27,13 @@ Base.show(io::IO, m::OccMap) = print(io, "OccMap(", m.path.body, ", ", length(m.
                                      m.projection, " centred at ", round.(m.center; digits=2), ")")
 
 """
-    substellar_point(star, t; dut1=0) -> (lon, lat) [deg]
+    substellar_point(star, t; dut1=nothing, xp=nothing, yp=nothing, eop=nothing) -> (lon, lat) [deg]
 
 Geographic point where `star` is at the zenith at `t`.
 """
-function substellar_point(star::Star, t; dut1::Real=0.0)
+function substellar_point(star::Star, t; dut1=nothing, xp=nothing, yp=nothing, eop=nothing)
     t = _epoch(t)
-    v = celestial_to_terrestrial(t; dut1=dut1) * radec2vec(geocentric(star, t)...)
+    v = celestial_to_terrestrial(t; dut1=dut1, xp=xp, yp=yp, eop=eop) * radec2vec(geocentric(star, t)...)
     return atand(v[2], v[1]), asind(clamp(v[3], -1, 1))
 end
 
@@ -79,7 +79,7 @@ covariance (centre and shape; `ndraw` draws).
 function occ_map(star::Star, body, t; window::Real=600.0, step::Real=5.0, radius::Real=_radius(body),
                  offsets=nothing, error::Real=0.0, observers=Observer[], observer_status=nothing, center=nothing,
                  projection::Symbol=:ortho, zoom::Real=1.0, marks::Real=60.0, grid::Bool=true,
-                 title::AbstractString="", dut1::Real=0.0)
+                 title::AbstractString="", dut1=nothing, xp=nothing, yp=nothing, eop=nothing)
     projection in (:ortho, :lonlat) || throw(ArgumentError("projection must be :ortho or :lonlat"))
     t = _epoch(t)
     offs = if offsets !== nothing
@@ -92,8 +92,8 @@ function occ_map(star::Star, body, t; window::Real=600.0, step::Real=5.0, radius
     # the path sampled on whole multiples of `step` in UTC, so that the time marks fall on them
     t0 = t - window
     t0 = t0 - mod(_utc_sod(t0), step)
-    path = shadow_path(star, body, t0, t + window; step=step, offsets=offs, dut1=dut1)
-    c = center === nothing ? substellar_point(star, t; dut1=dut1) : (Float64(center[1]), Float64(center[2]))
+    path = shadow_path(star, body, t0, t + window; step=step, offsets=offs, dut1=dut1, xp=xp, yp=yp, eop=eop)
+    c = center === nothing ? substellar_point(star, t; dut1=dut1, xp=xp, yp=yp, eop=eop) : (Float64(center[1]), Float64(center[2]))
     sod = _utc_sod.(path.times)
     mk = marks > 0 ? [i for i in eachindex(sod) if abs(mod(sod[i] + marks / 2, marks) - marks / 2) < step / 2] : Int[]
     # where the star stands highest on the centre line (at the zenith if the line reaches it)
@@ -103,7 +103,7 @@ function occ_map(star::Star, body, t; window::Real=600.0, step::Real=5.0, radius
         λ, φ = path.lon[i, k0], path.lat[i, k0]
         isnan(λ) && continue
         ra, dec = geocentric(star, s)
-        alt = altaz(Observer("", λ, φ, 0.0), s, ra, dec; dut1=dut1)[1]
+        alt = altaz(Observer("", λ, φ, 0.0), s, ra, dec; dut1=dut1, xp=xp, yp=yp, eop=eop)[1]
         alt > zen[3] && (zen = (λ, φ, alt))
     end
     ttl = isempty(title) ? "$(path.body) occults $(_label(star)) – $(isot(t; digits=0)) UTC" : String(title)
@@ -114,7 +114,7 @@ function occ_map(star::Star, body, t; window::Real=600.0, step::Real=5.0, radius
     # the Earth, the band follows the Earth's limb
     lim = [path.offsets[k] for k in findall(==(:limit), _offset_kinds(path.offsets))]
     band = length(lim) == 2 ? shadow_path(star, body, t0, t + window; step=step,
-                                          offsets=range(minimum(lim), maximum(lim); length=17), dut1=dut1) : nothing
+                                          offsets=range(minimum(lim), maximum(lim); length=17), dut1=dut1, xp=xp, yp=yp, eop=eop) : nothing
     return OccMap(path, c, projection, Float64(zoom), obs, st, mk, _terminator(t), grid, ttl, zen, band)
 end
 

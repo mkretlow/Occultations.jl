@@ -38,47 +38,118 @@ end
     return Bt .- V .* δτ
 end
 
-function _topocentric_vector(eph::AbstractEphemeris, obs::AbstractObserver, t::Epoch; dut1::Real=0.0)
+# ---------------------------------------------------------------------------
+# Gravitational light deflection (Sun, Jupiter, Saturn)
+#
+# The star and the body are both taken at their astrometric places (no deflection, no
+# aberration). Aberration is common to both directions, light deflection is not: the light of
+# the star passes the whole potential of a deflector, that of a body at a finite distance only
+# part of it (for the Moon almost none). The difference shifts the star relative to the body by
+# up to a few mas (Sun: 4 mas × cot(elongation/2) for the star; for a main-belt asteroid at
+# quadrature ≈ 1.9 mas ≈ 2 km at the body; for the Moon ≈ 8 m). It is applied as an effective
+# star direction: the star deflected (source at infinity) minus the deflection of the body
+# (source at its distance, ERFA `ld` with the deflector–body direction). Deflector positions
+# are backdated by the light time as in ERFA `ldn`; Jupiter and Saturn from ERFA `plan94`.
+# ---------------------------------------------------------------------------
+const _AU_LIGHT_DAYS = AU_KM / C_KMS / DAY_S
+# (plan94 index, mass [solar masses], deflection limiter [rad²/2]) as in the ERFA examples
+const _PLANET_DEFLECTORS = ((5, 1 / 1047.3486, 3e-9), (6, 1 / 3497.898, 3e-10))
+
+# deflection of direction `p` (unit, from the observer) by a body of mass `bm` at BCRS position
+# `pos` [au] with velocity `vel` [au/d], for an observer at `ob` [au]; `src` is the BCRS position of
+# the source [au], or `nothing` for a star
+function _deflect(p, bm, dl, pos, vel, ob, src)
+    v = ob .- pos
+    dt = min(dot(p, v) * _AU_LIGHT_DAYS, 0.0)            # light time deflector → observer (ERFA ldn)
+    pd = pos .+ dt .* vel
+    ev = ob .- pd
+    em = norm(ev)
+    q = src === nothing ? p : (w = src .- pd; w ./ norm(w))
+    return ERFA.ld(bm, p, q, ev ./ em, em, dl)
+end
+
+"""
+    _deflected_star(us, Bt, ρ, t) -> unit vector
+
+Effective astrometric direction of the star with unit vector `us` for an observer at
+geocentric position `ρ` [km] who sees the body at the astrometric topocentric vector `Bt` [km]:
+`us` + (deflection of the star) − (deflection of the body), by the Sun, Jupiter and Saturn.
+"""
+function _deflected_star(us::AbstractVector, Bt::AbstractVector, ρ::AbstractVector, t::Epoch)
+    t1, t2 = tdb_jd(t)
+    pvh, pvb = ERFA.epv00(t1, t2)                        # Earth heliocentric / barycentric [au, au/d]
+    sun_p = pvb[1] .- pvh[1]
+    sun_v = pvb[2] .- pvh[2]
+    ob = pvb[1] .+ ρ ./ AU_KM
+    pb = Bt ./ norm(Bt)
+    src = ob .+ Bt ./ AU_KM
+    em2 = max(dot(ob .- sun_p, ob .- sun_p), 1.0)
+    ds = _deflect(us, 1.0, 1e-6 / em2, sun_p, sun_v, ob, nothing) .- us     # dlim as ERFA ldsun
+    db = _deflect(pb, 1.0, 1e-6 / em2, sun_p, sun_v, ob, src) .- pb
+    for (np, bm, dl) in _PLANET_DEFLECTORS
+        pv = ERFA.plan94(t1, t2, np)                     # heliocentric [au, au/d]
+        pp, vp = sun_p .+ pv[1], sun_v .+ pv[2]
+        ds = ds .+ (_deflect(us, bm, dl, pp, vp, ob, nothing) .- us)
+        db = db .+ (_deflect(pb, bm, dl, pp, vp, ob, src) .- pb)
+    end
+    u = us .+ ds .- db
+    return u ./ norm(u)
+end
+
+function _topocentric_vector(eph::AbstractEphemeris, obs::AbstractObserver, t::Epoch; dut1=nothing, xp=nothing, yp=nothing, eop=nothing)
     B = geocentric_vector(eph, t)
     _isgeocenter(obs) && return B
-    return _topocentric(B, _body_velocity(eph, t), gcrs_position(obs, t; dut1=dut1))
+    return _topocentric(B, _body_velocity(eph, t), gcrs_position(obs, t; dut1=dut1, xp=xp, yp=yp, eop=eop))
 end
 _topocentric_vector(b::Body, obs::AbstractObserver, t::Epoch; kw...) = _topocentric_vector(_ephem(b), obs, t; kw...)
 """
-    topocentric_vector(body, observer, t; dut1=0) -> [x, y, z] km
+    topocentric_vector(body, observer, t; dut1=nothing, xp=nothing, yp=nothing, eop=nothing) -> [x, y, z] km
 
 Astrometric position of the body relative to `observer` (ICRS axes), with the
-body taken at the light emission time for that observer.
+body taken at the light emission time for that observer. Earth orientation: see
+[`earth_orientation`](@ref).
 """
 topocentric_vector(body, obs::AbstractObserver, t; kw...) = _topocentric_vector(_ephem(body), obs, _epoch(t); kw...)
 
 # observers farther than this from the geocentre [km] get the stellar parallax applied
 const _PARALLAX_DISTANCE = 1e5
 
-function _fg_at(star::Star, eph::AbstractEphemeris, obs::AbstractObserver, t::Epoch; dut1=0.0)
-    ρ = gcrs_position(obs, t; dut1=dut1)
+function _fg_at(star::Star, eph::AbstractEphemeris, obs::AbstractObserver, t::Epoch; dut1=nothing, xp=nothing, yp=nothing, eop=nothing,
+                deflection::Bool=true)
+    ρ = gcrs_position(obs, t; dut1=dut1, xp=xp, yp=yp, eop=eop)
     ra, dec = norm(ρ) > _PARALLAX_DISTANCE ? geocentric(star, t; offset=ρ) : geocentric(star, t)
     us = radec2vec(ra, dec)
     B = geocentric_vector(eph, t)
     Bt = _isgeocenter(obs) ? B : _topocentric(B, _body_velocity(eph, t), ρ)
+    # an EphemPlane defines the star–body geometry itself (elements from another prediction)
+    deflection && !(eph isa EphemPlane) && (us = _deflected_star(us, Bt, ρ, t))
     return _fg(us, Bt)
 end
 
 """
-    positionv(star, body, observer, t; dt=1.0, dut1=0.0)
-        -> (f, g, vf, vg, dist)
+    positionv(star, body, observer, t; dt=1.0, dut1=nothing, xp=nothing, yp=nothing, eop=nothing,
+              deflection=true) -> (f, g, vf, vg, dist)
 
 Position (f, g) [km] of the star relative to the body in the fundamental plane
 as seen by `observer` at `t`, its velocity (vf, vg) [km/s] (central difference
 with step `dt` seconds) and the topocentric distance of the body [km].
 `body` may be a [`Body`](@ref) or any ephemeris. `t` may be a vector.
+
+Star and body are astrometric places (light time, no aberration, which is common to both).
+With `deflection = true` the differential gravitational light deflection by the Sun, Jupiter and
+Saturn is included: the starlight is deflected more than the light of the body (up to a few mas;
+for a main-belt asteroid near quadrature ≈ 2 km at the body). Not applied to an
+[`EphemPlane`](@ref), whose elements define the geometry. Earth orientation (`dut1`, `xp`,
+`yp`, `eop`): see [`earth_orientation`](@ref).
 """
-function positionv(star::Star, body, obs::AbstractObserver, t; dt::Real=1.0, dut1::Real=0.0)
+function positionv(star::Star, body, obs::AbstractObserver, t; dt::Real=1.0, dut1=nothing, xp=nothing, yp=nothing, eop=nothing,
+                   deflection::Bool=true)
     eph = _ephem(body)
     t = _epoch(t)
-    f, g, D = _fg_at(star, eph, obs, t; dut1=dut1)
-    f1, g1, _ = _fg_at(star, eph, obs, t - dt / 2; dut1=dut1)
-    f2, g2, _ = _fg_at(star, eph, obs, t + dt / 2; dut1=dut1)
+    kw = (dut1=dut1, xp=xp, yp=yp, eop=eop, deflection=deflection)
+    f, g, D = _fg_at(star, eph, obs, t; kw...)
+    f1, g1, _ = _fg_at(star, eph, obs, t - dt / 2; kw...)
+    f2, g2, _ = _fg_at(star, eph, obs, t + dt / 2; kw...)
     return (f=f, g=g, vf=(f2 - f1) / dt, vg=(g2 - g1) / dt, dist=D)
 end
 positionv(star::Star, body, obs::AbstractObserver, t::AbstractVector; kw...) = [positionv(star, body, obs, ti; kw...) for ti in t]
@@ -174,14 +245,17 @@ end
 
 """
     shadow_path(star, body, tstart, tend; step=10, radius=body.radius,
-                offsets=[0, -radius, radius], dut1=0) -> ShadowPath
+                offsets=[0, -radius, radius], dut1=nothing, xp=nothing, yp=nothing, eop=nothing,
+                deflection=true) -> ShadowPath
 
 Compute the ground track of the shadow centre and of parallel lines at
 cross-track `offsets` [km] (positive to the left of the motion in the
-(f, g) plane), between `tstart` and `tend` every `step` seconds.
+(f, g) plane), between `tstart` and `tend` every `step` seconds. Earth orientation: see
+[`earth_orientation`](@ref); `deflection`: see [`positionv`](@ref) (evaluated at the geocentre).
 """
 function shadow_path(star::Star, body, tstart, tend; step::Real=10.0,
-                     radius::Real=_radius(body), offsets=nothing, dut1::Real=0.0)
+                     radius::Real=_radius(body), offsets=nothing, dut1=nothing, xp=nothing, yp=nothing, eop=nothing,
+                     deflection::Bool=true)
     eph = _ephem(body)
     t0, t1 = _epoch(tstart), _epoch(tend)
     offs = offsets === nothing ? (radius > 0 ? [0.0, -radius, radius] : [0.0]) : Float64.(collect(offsets))
@@ -190,15 +264,17 @@ function shadow_path(star::Star, body, tstart, tend; step::Real=10.0,
     lon = fill(NaN, n, length(offs)); lat = similar(lon); salt = similar(lon)
     for (i, t) in enumerate(times)
         ra, dec = geocentric(star, t)
-        us = radec2vec(ra, dec)
-        e, nn = sky_basis(us)
         B = geocentric_vector(eph, t)
+        us = radec2vec(ra, dec)
+        # differential light deflection at the geocentre (it varies by < 1e-4 of itself over the Earth)
+        deflection && !(eph isa EphemPlane) && (us = _deflected_star(us, B, zeros(3), t))
+        e, nn = sky_basis(us)
         V = _body_velocity(eph, t)
         f0, g0, _ = _fg(us, B)
-        p = positionv(star, eph, GEOCENTER, t)
+        p = positionv(star, eph, GEOCENTER, t; deflection=deflection)
         v = hypot(p.vf, p.vg)
         pf, pg = -p.vg / v, p.vf / v          # left-hand normal to the motion
-        M = celestial_to_terrestrial(t; dut1=dut1)
+        M = celestial_to_terrestrial(t; dut1=dut1, xp=xp, yp=yp, eop=eop)
         for (k, δ) in enumerate(offs)
             ρ = _ground_point(us, e, nn, M, B, V, δ * pf, δ * pg, f0, g0)
             isnan(ρ[1]) && continue
