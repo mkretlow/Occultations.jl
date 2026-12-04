@@ -84,6 +84,7 @@ include("limb/binary.jl")
 include("limb/rings.jl")
 include("limb/problem.jl")
 include("limb/results.jl")
+include("event/doublestar.jl")      # needs predicted_contacts
 
 # plots and maps
 include("plots/maps.jl")
@@ -148,7 +149,8 @@ function occanimate end
 export Epoch, isot, tdb_jd, tt_jd, utc_jd, julian_year, parse_ra, parse_dec, format_ra, format_dec,
        angular_separation, position_angle
 # stars, ephemerides, bodies, observers
-export Star, geocentric, barycentric, position_error, position_covariance, star_quality_warnings, apparent_diameter, star_diameter_kervella,
+export Star, geocentric, barycentric, position_error, position_covariance, star_quality_warnings,
+       companion_star, companion_event, predict_lightcurve, apparent_diameter, star_diameter_kervella,
        star_diameter_van_belle
 export AbstractEphemeris, EphemTable, EphemKeplerian, EphemKernel, EphemPlane, parse_cora, Body, body_gm,
        geocentric_vector, topocentric_vector, ephem_radec, add_offset!, horizons_ephem, query_gaia,

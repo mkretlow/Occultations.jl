@@ -8,6 +8,13 @@ All notable changes to Occultations.jl are documented here. The format follows
 
 ### Added
 
+- **Predictions for double stars**: `companion_star(star; sep, pa)` (the companion with the same proper
+  motion and parallax), `companion_event(event; sep, pa)` (its own shadow path; maps with
+  `geomap(…; overlays=[…])`) and `predict_lightcurve(event, observer, times; companion=(sep, pa),
+  flux_ratio, center, exptime, …)`: the two-step light curve of an observer, both stars occulted along
+  their own tracks with diffraction, stellar disc and exposure (also the single-star prediction without
+  a companion).
+
 - **Gaia DR4**: `query_gaia(…; release="dr4")` reads `gaiadr4.gaia_source` from the ESA archive (reference
   epoch 2017.5; DR4 is not on VizieR yet, so there is no VizieR fallback for it). Stars from Gaia now carry
   the catalogue designation as name ("Gaia DR4 …").

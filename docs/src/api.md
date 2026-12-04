@@ -124,7 +124,7 @@ Private = false
 
 ```@autodocs
 Modules = [Occultations]
-Pages = ["event/event.jl", "event/chord.jl", "event/track.jl", "event/cora_report.jl"]
+Pages = ["event/event.jl", "event/chord.jl", "event/track.jl", "event/cora_report.jl", "event/doublestar.jl"]
 Private = false
 ```
 

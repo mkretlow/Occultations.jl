@@ -76,3 +76,27 @@ primary and the magnitude difference. As every joint fit of light curves, it nee
 the solution (e.g. from the depths and times of the drops) and its uncertainties are best taken
 from the posterior. See the [2007 OC10 example](../generated/2007oc10_2022.md).
 
+### Predictions for a double star
+
+For a known or suspected double star (a companion in a catalogue of doubles, a Gaia star with a
+high RUWE, a previous occultation with two steps), the expected signature can be shown before the
+event. [`companion_star`](@ref)`(star; sep, pa)` places the companion at the separation `sep` [mas]
+and position angle `pa` [deg, from north through east] from the star, with the same proper motion
+and parallax; [`companion_event`](@ref) is the same occultation for the companion, with its own
+shadow path:
+
+```julia
+evB = companion_event(ev; sep=3.0, pa=120.0)
+geomap(occ_map(ev); overlays=[occ_map(evB)], overlay_labels=["companion"], path_label="primary")
+p = predict_lightcurve(ev, observer, -60:0.05:60; companion=(3.0, 120.0), flux_ratio=1/3,
+                       center=(f0, g0), exptime=0.5)
+plot(p.lightcurve); p.contacts_A, p.contacts_B
+```
+
+[`predict_lightcurve`](@ref) adds the occultations of both stars, each along its own track with
+diffraction, the stellar disc and the exposure, weighted by the flux ratio `q` (companion/primary):
+the flux drops to `1/(1 + q)` where only the companion is hidden and to `q/(1 + q)` where only the
+primary is. `center` shifts the body from the ephemeris (e.g. by a fitted offset). The catalogue
+position of an unresolved pair is its photocentre: with `photocentre = true` the primary is placed
+`q/(1 + q) · sep` from it, opposite to the companion.
+

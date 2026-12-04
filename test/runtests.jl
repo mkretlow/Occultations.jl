@@ -1365,6 +1365,50 @@ end
     @test_throws ArgumentError LimbProblem(ev; double_star=true, photometry=false)
 end
 
+@testset "double stars: companion, predicted light curves" begin
+    eph = EphemKeplerian(a=40.0, e=0.05, i=10.0, Ω=80.0, ω=150.0, M=10.0, epoch=Epoch("2022-01-01"), name="SimDS")
+    body = Body("SimDS", eph; radius=150.0)
+    t0 = Epoch("2022-06-20T02:00:00")
+    ra, dec, _ = ephem_radec(body, t0)
+    star = Star(ra + 0.001 / 3600 / cosd(dec), dec; name="double", pmra=3.0, pmdec=-2.0, parallax=0.5)
+    # the companion: separation and position angle as requested, same motion
+    sB = companion_star(star; sep=4.0, pa=30.0)
+    @test angular_separation(star.ra, star.dec, sB.ra, sB.dec) * 3.6e6 ≈ 4.0 rtol = 1e-6
+    @test position_angle(star.ra, star.dec, sB.ra, sB.dec) ≈ 30.0 atol = 1e-6
+    @test sB.pmra == star.pmra && sB.parallax == star.parallax && sB.name == "double B"
+    ev = Event(star, body, t0; window=900)
+    evB = companion_event(ev; sep=4.0, pa=30.0)
+    @test evB.star.ra == sB.ra && abs(evB.tref - ev.tref) < 120
+    # an observer on the central line of the primary
+    path = shadow_path(star, body, ev.tref, ev.tref; offsets=[0.0])
+    obs = Observer("C", path.lon[1, 1], path.lat[1, 1], 0.0)
+    tt = collect(-60:0.1:60.0)
+    p1 = predict_lightcurve(ev, obs, tt; exptime=0.2)
+    @test length(p1.contacts_A) == 1 && isempty(p1.contacts_B)
+    a, b = p1.contacts_A[1] .- ev.tref
+    @test minimum(p1.lightcurve.flux) < 0.01 && p1.lightcurve.flux[argmin(abs.(tt .- (a + b) / 2))] < 0.01
+    @test p1.lightcurve.flux[1] ≈ 1 atol = 1e-3
+    # a companion with a quarter of the light, about 50 km away at the body: plateaus at 0.75 and/or 0.25
+    sep = 50.0 / ev.ca.dist_km * 206264806.247
+    q = 1 / 3
+    plateau(p) = count(f -> 0.73 < f < 0.77, p.lightcurve.flux) + count(f -> 0.23 < f < 0.27, p.lightcurve.flux)
+    p2s = [predict_lightcurve(ev, obs, tt; companion=(sep, pa), flux_ratio=q, exptime=0.2) for pa in 0.0:45.0:315.0]
+    @test p2s[1].depth_A ≈ 0.75 && p2s[1].depth_B ≈ 0.25
+    @test maximum(plateau.(p2s)) > 20          # along the track: a step of ~2 s (50 km at ~25 km/s)
+    @test all(p -> length(p.contacts_B) == 1, p2s)
+    @test predict_lightcurve(ev, obs, tt; companion=(sep, 0.0), flux_ratio=0.0, exptime=0.2).lightcurve.flux ≈
+          p1.lightcurve.flux
+    # photocentre: primary and companion on either side of the catalogue position, q/(1+q) and 1/(1+q) of sep
+    k = argmax(plateau.(p2s)); pak = (0.0:45.0:315.0)[k]
+    pc = predict_lightcurve(ev, obs, tt; companion=(sep, pak), flux_ratio=q, photocentre=true, exptime=0.2)
+    pA = predict_lightcurve(companion_event(ev; sep=-q / (1 + q) * sep, pa=pak), obs, tt; exptime=0.2)
+    @test abs(pc.contacts_A[1][1] - pA.contacts_A[1][1]) < 1e-3
+    @test abs(pc.contacts_A[1][1] - p2s[k].contacts_A[1][1]) > 0.05      # the primary moved
+    # the body's own light fills in the bottom
+    p3 = predict_lightcurve(ev, obs, tt; exptime=0.2, body_flux=0.25)
+    @test minimum(p3.lightcurve.flux) ≈ 0.2 atol = 0.01
+end
+
 @testset "graze light curves (continuity through tangency)" begin
     # a large body (R ≫ F) moved across a chord from 12 km deep to a 3 km miss: the model light curve
     # must change continuously (a chord of vanishing normal width made the dip vanish abruptly at the
