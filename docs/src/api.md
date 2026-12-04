@@ -100,7 +100,7 @@ Private = false
 
 ```@autodocs
 Modules = [Occultations]
-Pages = ["photometry/lightcurve.jl", "photometry/diffraction.jl", "photometry/timing.jl"]
+Pages = ["photometry/lightcurve.jl", "photometry/diffraction.jl", "photometry/timing.jl", "photometry/limits.jl"]
 Private = false
 ```
 

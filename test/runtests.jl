@@ -818,6 +818,52 @@ end
     @test_throws ArgumentError LimbProblem(ev; coma=cf)                                # no light curves fitted
 end
 
+@testset "dust next to the body (semi-transparent strip), opacity limits" begin
+    O = Occultations
+    v, dist, texp = 15.19, 7.73e8, 0.5                     # 29P at SOAR (Pereira et al. 2025)
+    ti, te, w, p = -1.70, 1.95, 1.6, 0.30
+    # the fine-grid evaluation agrees with sub-sampling each exposure (long exposure: 15 Fresnel scales)
+    tt = collect(-4:texp/3:4) .+ 0.0137
+    τ = [O._transmission(p), O._transmission(1.0)]
+    ex = O._multistrip_flux(tt, texp, [ti - w, ti], [ti, te], [v, v], dist, 0.0, 0.65, 0.4, τ)
+    gr = O._multistrip_flux_grid(tt, texp, [ti - w, ti], [ti, te], [v, v], dist, 0.0, 0.65, 0.4, τ)
+    @test maximum(abs.(ex .- gr)) < 2e-3
+    @test O._multistrip_flux_grid([-50.0, 50.0], texp, [ti - w, ti], [ti, te], [v, v], dist, 0.0, 0.65, 0.4, τ) ≈ [1, 1] atol = 1e-6
+    # a synthetic light curve with dust before the immersion: the fit finds it
+    rng = Random.Xoshiro(11)
+    t = collect(-15:0.5:15) .+ 0.13
+    I = occultation_flux(t, [(ti - w, ti), (ti, te)]; vel=v, dist=dist, exptime=texp, λ=0.65, Δλ=0.4, opacity=[p, 1.0])
+    f = I .+ 0.05 .* randn(rng, length(t))
+    lc = LightCurve(t, f; tref="2022-12-05T08:11:25", σ=fill(0.05, length(t)), exptime=texp, λ=0.65, Δλ=0.4)
+    r0 = fit_timing(lc; vel=v, dist=dist, starts=1, rng=Random.Xoshiro(1))
+    r = fit_timing(lc; vel=v, dist=dist, dust=:immersion, starts=1, rng=Random.Xoshiro(1))
+    @test r0.chi2 - r.chi2 > 9
+    @test abs(r[:immersion][1] - ti) < 0.2 && abs(r[:emersion][1] - te) < 0.2
+    @test abs(r[:dust_width][1] - w) < 0.5               # Monte Carlo scatter 0.13 s at this noise
+    @test abs(r[:dust_opacity][1] - p) < 0.12
+    @test r[:dust_km][1] ≈ r[:dust_width][1] * v
+    @test r[:dust_tau][1] ≈ -log(1 - r[:dust_opacity][1])
+    # no dust: the option leaves the plain fit unchanged; argument checks
+    rn = fit_timing(lc; vel=v, dist=dist, dust=:none, starts=1, rng=Random.Xoshiro(1))
+    @test rn.values == r0.values
+    @test_throws ArgumentError TimingProblem(lc; vel=v, dist=dist, dust=:middle)
+    @test_throws ArgumentError TimingProblem(lc; vel=v, dist=dist, dust=:immersion, edges=:immersion)
+    # opacity limits: flat noise σ → p′ limit 3σ, E′ limit 3σ v Δt; an injected opaque 3-km strip is found
+    tn = collect(0.0:0.5:999.5)
+    fn = 1 .+ 0.1 .* randn(Random.Xoshiro(3), length(tn))
+    o = opacity_limits(LightCurve(tn, fn; tref="2022-12-05T08:00:00", exptime=0.5); vel=v)
+    @test o.p_limit ≈ 0.3 rtol = 0.1
+    @test o.E_limit ≈ 3 * 0.1 * v * 0.5 rtol = 0.1
+    fd = copy(fn); fd[1001] = 0.0                          # an opaque point: E′ = v Δt = 7.6 km
+    o2 = opacity_limits(LightCurve(tn, fd; tref="2022-12-05T08:00:00", exptime=0.5); vel=v, ref=tn[1001])
+    @test 1001 in o2.features && abs(o2.r[1001]) < 1e-9
+    o3 = opacity_limits(LightCurve(tn, fd; tref="2022-12-05T08:00:00", exptime=0.5); vel=v, exclude=(tn[1000], tn[1002]))
+    @test !(1001 in o3.features) && o3.n == length(tn) - 3
+    ob = opacity_limits(LightCurve(tn, fn; tref="2022-12-05T08:00:00", exptime=0.5); vel=v, bin_km=25.0)
+    @test (ob.r[end] - ob.r[1]) / (length(ob.r) - 1) ≈ 25.0 rtol = 0.02   # bin centres (mean sample times) vary
+    @test length(ob.t) < length(tn) / 2
+end
+
 @testset "fundamental-plane ephemeris (CORA / Besselian elements)" begin
     body, star, ev, lon0, lat0 = scene()
     p = positionv(star, body, GEOCENTER, T0; dt=2.0)

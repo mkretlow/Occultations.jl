@@ -193,6 +193,62 @@ function _multi_intensity(t, tims, tems, vims, vems, texp, prof, dist, star_diam
                             [_transmission(op(k)) for k in 1:n])
 end
 
+# The same as _multistrip_flux (strip amplitudes added, passband, stellar disc), with the exposure
+# average taken on a fine time grid: the instantaneous intensity is computed once at steps of F/8
+# over the strips (± 50 F, the stellar disc and one exposure; 1 beyond) and averaged over each
+# exposure by the running integral. For long exposures (many Fresnel scales) this is much faster
+# than sub-sampling every exposure. The grid is fixed in time, so the model stays differentiable
+# in the strip edges (dual numbers pass through the intensities).
+function _multistrip_flux_grid(t, texp, tims, tems, vs, dist, star_diam, λ, Δλ, τ)
+    lams = _band_nodes(λ, Δλ)
+    Fs = fresnel_scale.(lams, dist)
+    R = star_diam / 2
+    ξ, w = _disc_nodes(R, minimum(Fs))
+    F = minimum(Fs)
+    vmax = ForwardDiff.value(maximum(vs))
+    dt = F / (8vmax)
+    margin = (50F + 2R) / vmax + texp
+    a = ForwardDiff.value(minimum(tims)) - margin
+    b = ForwardDiff.value(maximum(tems)) + margin
+    n = max(2, ceil(Int, (b - a) / dt) + 1)
+    g = range(a, b; length=n)
+    T = promote_type(eltype(tims), eltype(tems), eltype(vs), eltype(τ), Float64)
+    I = Vector{T}(undef, n)
+    for (j, tg) in enumerate(g)
+        acc = zero(T)
+        for F in Fs, (ξj, wj) in zip(ξ, w)
+            A = zero(Complex{T})
+            for m in eachindex(tims)
+                x = vs[m] * (tg - tims[m]) + R * ξj
+                L = vs[m] * (tems[m] - tims[m])
+                A += (1 - τ[m]) * (1 - im) / 2 * (_fresnelE((L - x) / F) - _fresnelE(-x / F))
+            end
+            acc += wj * abs2(1 - A)
+        end
+        I[j] = acc / length(Fs)
+    end
+    # running integral C (trapezoid) and the exposure average (C(t + h) − C(t − h)) / texp;
+    # outside the grid the intensity is 1
+    C = similar(I); C[1] = zero(T)
+    for j in 2:n
+        C[j] = C[j-1] + (I[j] + I[j-1]) / 2 * step(g)
+    end
+    Cat(x) = x <= a ? (x - a) : x >= b ? C[end] + (x - b) :
+             (u = (x - a) / step(g); k = min(floor(Int, u), n - 2); f = u - k; (1 - f) * C[k+1] + f * C[k+2])
+    out = Vector{T}(undef, length(t))
+    for k in eachindex(t)
+        if texp > 0
+            h = texp / 2
+            out[k] = (Cat(t[k] + h) - Cat(t[k] - h)) / texp
+        else
+            x = t[k]
+            out[k] = x <= a || x >= b ? one(T) :
+                     (u = (x - a) / step(g); i = min(floor(Int, u), n - 2); f = u - i; (1 - f) * I[i+1] + f * I[i+2])
+        end
+    end
+    return out
+end
+
 # several strips (amplitudes added), each with its amplitude transmission τ[k] (0: opaque), with
 # exposure sub-sampling, passband and stellar disc
 function _multistrip_flux(t, texp, tims, tems, vs, dist, star_diam, λ, Δλ, τ)

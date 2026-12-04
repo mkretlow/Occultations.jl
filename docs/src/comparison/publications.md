@@ -1,7 +1,7 @@
 # Occultations.jl compared with published reductions
 
-Twenty-four published occultation studies were re-reduced with Occultations.jl from the timings,
-stations and stars given in the papers (2002 XV93 and 2007 OC10: from the authors' light curves; Triton 2022: from
+Twenty-five published occultation studies were re-reduced with Occultations.jl from the timings,
+stations and stars given in the papers (2002 XV93, 2007 OC10 and 29P: from the authors' light curves; Triton 2022: from
 light curves reduced for this manual from the raw images) (DOIs in
 [`references/`](https://github.com/mkretlow/Occultations.jl/blob/main/references/README.md)). The examples, their data and their complete printed
 output are listed below, grouped by the kind of analysis (as in the overview of the examples):
@@ -31,6 +31,8 @@ first the cases the package reproduces, then those with differences from the pub
 | ***Reproduced: atmospheres*** | | | |
 | (612533) 2002 XV93 | 2024-01-10 | [Arimatsu2026](@citet), Nature Astronomy | [script](https://github.com/mkretlow/Occultations.jl/blob/main/examples/2002xv93_2024.jl) · [data](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/2002xv93_20240110.jl) · [data 2](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/2002xv93_zenodo/README.md) · [output](https://github.com/mkretlow/Occultations.jl/blob/main/examples/output/2002xv93_2024/output.txt) |
 | Triton | 2022-10-06 | [Sicardy2024](@citet), A&A 682, L24; [Yuan2024](@citet), A&A 684, L13 | [script](https://github.com/mkretlow/Occultations.jl/blob/main/examples/triton_2022.jl) · [data](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/triton_20221006.jl) · [light curves](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/triton_20221006/README.md) · [output](https://github.com/mkretlow/Occultations.jl/blob/main/examples/output/triton_2022/output.txt) |
+| ***Reproduced: a comet*** | | | |
+| 29P/Schwassmann–Wachmann 1 | 2022-12-05 | [Pereira2025](@citet), Phil. Trans. R. Soc. A 383 (light curve at the CDS) | [script](https://github.com/mkretlow/Occultations.jl/blob/main/examples/29p_2022.jl) · [data](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/29p_20221205.jl) · [light curve](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/29p_cds/README.md) · [output](https://github.com/mkretlow/Occultations.jl/blob/main/examples/output/29p_2022/output.txt) |
 | ***With differences: one event, few chords*** | | | |
 | (229762) 2007 UK126 | 2014-11-15 | [Schindler2017](@citet), A&A 600, A12 | [script](https://github.com/mkretlow/Occultations.jl/blob/main/examples/2007uk126_2014.jl) · [data](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/2007uk126_20141115.jl) · [output](https://github.com/mkretlow/Occultations.jl/blob/main/examples/output/2007uk126_2014/output.txt) |
 | (84522) 2002 TC302 | 2018-01-28 | [Ortiz2020](@citet), A&A 639, A134 | [script](https://github.com/mkretlow/Occultations.jl/blob/main/examples/2002tc302_2018.jl) · [data](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/2002tc302_20180128.jl) · [output](https://github.com/mkretlow/Occultations.jl/blob/main/examples/output/2002tc302_2018/output.txt) |
@@ -613,6 +615,48 @@ Findings:
   (GROWTH: −0.74 ± 0.49 s); with these offsets the closest approach agrees with the paper to 3 km.
 * The faint central flash in the Yanqi Lake light curve, noted by the paper, is reproduced by the
   ray-traced model.
+
+## Reproduced: a comet
+
+*Dust next to the nucleus, detection limits.*
+
+### 29P/Schwassmann–Wachmann 1, 2022 December 5
+
+One chord with the 4.1 m SOAR telescope (0.5 s exposures, 7.6 km), the authors' normalised light
+curve from the CDS. Ephemeris from JPL Horizons (the paper: NIMAv2); the coordinates of SOAR are
+not given in the paper (the observatory's position is used).
+
+| Quantity | Paper | Occultations.jl |
+|---|---|---|
+| Nucleus, opaque box | 3.65 ± 0.09 s, 54.2 ± 1.3 km, χ²/dof 0.90 (40 points) | 3.655 ± 0.069 s, 55.5 km, χ²/dof 1.11 (241 points) |
+| Contacts | 08:11:23.00 ± 0.06, 08:11:26.64 ± 0.07 | 08:11:23.50 ± 0.05, 08:11:27.15 ± 0.05 |
+| Dust before the immersion | τ = 0.18 ± 0.02, at least 23.4 km | τ′/2 = 0.16 −0.04 +0.05, 26 −7 +6 km (posterior); Δχ² = 20.4 |
+| Dust after the emersion | not seen | Δχ² = −0.1 |
+| Nucleus chord with the dust | 51.7 km | 52.7 ± 1.6 km |
+| Offset from JPL, south / north circle (R = 32.3 km) | (2.3, −2.5) / (1.0, 6.3) mas | (2.0, −2.6) / (2.7, 6.2) mas |
+| 3σ limits, full resolution | E′ 2.3 km, p′ 0.3 (2988 points) | E′ 2.35 km, p′ 0.31 (2988 points) |
+| Single points above 3σ | 1715 km (3.6σ), 1730 km (3σ) | 1716 km (3.5σ), 1733 km (3.1σ) |
+| 25-km bins above 3σ | 1352 km, 1797 km | 1786 km; 1355 and 1793 km with the bins shifted by 8 km |
+
+Findings:
+
+* **Time axis**: the contact times in the paper's text are 0.50 s (one exposure) earlier than the
+  fit here; the paper's own model stored with the light curve at the CDS has its mid-time at
+  08:11:25.31, the same as this fit (08:11:25.33), against 08:11:24.82 from the quoted times. The
+  quoted times and the published time axis differ by one exposure; which one is right is not known
+  here. The difference moves the chord by 7.5 km along the track.
+* **Dust**: a semi-transparent strip of free width and opacity next to the nucleus (`fit_timing(…; dust)`; the paper's "screen")
+  improves the fit by Δχ² = 20.4 before the immersion and not at all after the emersion, as found
+  by the paper. The apparent optical depth τ′ = −ln(1 − p) is halved for particles that diffract
+  light out of the beam; the result agrees with the paper's τ = 0.18. The width is poorly
+  constrained (the outer edge falls within one exposure): its covariance error is four times too
+  small in a Monte Carlo test, so the posterior is quoted.
+* **Astrometry**: the south solution agrees within 0.3 mas, the north solution within 1.7 mas
+  (6 km, along the track). The two solutions are 8.8 mas apart, as in the paper's Table 1
+  (8.9 mas); the paper's text says 6 mas.
+* **Detection limits** (`opacity_limits`) and the single-point features agree. The 25-km
+  features depend on where the bins start: with fixed blocks one of the two published features
+  is found, with the bins shifted by 8 km both.
 
 ## With differences: one event, few chords
 

@@ -7,7 +7,8 @@
     TimingProblem(lc; vel, dist, star_diam=0, vel_emersion=vel, edges=:both,
                   immersion=nothing, emersion=nothing, fit_opacity=false, opacity=1,
                   fit_flux=true, flux_top=nothing, flux_bottom=nothing,
-                  window=nothing, tmin=-Inf, tmax=Inf, sigma_model=0)
+                  window=nothing, tmin=-Inf, tmax=Inf, sigma_model=0,
+                  dust=:none, dust_width=nothing, dust_opacity=0.2)
 
 Fit of the contact times of one light curve with the diffraction model
 ([`occultation_flux`](@ref)): Fresnel diffraction, stellar disc (`star_diam`, km at the
@@ -29,6 +30,19 @@ outside/inside the event are solved for linearly at every evaluation (profiled) 
 at every evaluation where fewer than three samples are deep (model intensity < 0.1).
 Initial times come from [`detect_occultation`](@ref) unless given. Solve with
 [`fit_timing`](@ref) / [`fit`](@ref), sample with [`sample`](@ref).
+
+**Dust next to the body** (lifted from the surface, or a jet, close to the limb of a comet or an
+active Centaur) is added with `dust = :immersion` (just before the immersion) or `:emersion` (just
+after the emersion; needs `edges = :both`). It is modelled as a semi-transparent strip (a screen in
+the sky plane) adjacent to the limb, with two more parameters: `dust_width` [s] and `dust_opacity`
+(the fraction of the stellar flux it blocks), with start values from the keywords of the same
+names (width default two exposures). Dust and body are computed together as adjacent strips with
+diffraction ([`occultation_flux`](@ref) with two drops). Derived: `dust_km` (width along the
+chord, `dust_width × vel`) and `dust_tau`, the apparent optical depth `−ln(1 − dust_opacity)`.
+For particles much larger than the wavelength the light they diffract leaves the beam, so their
+optical depth is `dust_tau / 2`. The outer edge of a faint dust layer is poorly located when the
+exposures span many Fresnel scales: the covariance error of `dust_width` (and of the immersion
+next to it) can be several times too small. Use [`sample`](@ref) or [`profile`](@ref) for these.
 """
 struct TimingProblem <: AbstractProblem
     lc::LightCurve
@@ -47,6 +61,7 @@ struct TimingProblem <: AbstractProblem
     flux_top::Float64
     flux_bottom::Float64
     profile::EdgeProfile
+    dust::Symbol
 end
 
 parameters(p::TimingProblem) = p.ps
@@ -54,8 +69,11 @@ parameters(p::TimingProblem) = p.ps
 function TimingProblem(lc::LightCurve; vel::Real, dist::Real, star_diam::Real=0.0, vel_emersion::Real=vel,
                        edges::Symbol=:both, immersion=nothing, emersion=nothing, fit_opacity::Bool=false,
                        opacity::Real=1.0, fit_flux::Bool=true, flux_top=nothing, flux_bottom=nothing,
-                       window=nothing, tmin::Real=-Inf, tmax::Real=Inf, sigma_model::Real=0.0)
+                       window=nothing, tmin::Real=-Inf, tmax::Real=Inf, sigma_model::Real=0.0,
+                       dust::Symbol=:none, dust_width=nothing, dust_opacity::Real=0.2)
     edges in (:both, :immersion, :emersion) || throw(ArgumentError("edges must be :both, :immersion or :emersion"))
+    dust in (:none, :immersion, :emersion) || throw(ArgumentError("dust must be :none, :immersion or :emersion"))
+    dust == :none || edges == :both || throw(ArgumentError("dust needs edges = :both"))
     if immersion === nothing || emersion === nothing
         d = detect_occultation(lc; tmin=tmin, tmax=tmax)
         immersion = something(immersion, d.immersion)
@@ -77,6 +95,10 @@ function TimingProblem(lc::LightCurve; vel::Real, dist::Real, star_diam::Real=0.
     edges != :emersion && push!(ps, Param(:immersion, immersion; scale=sc, lower=t[1] - 10sc, upper=t[end] + 10sc))
     edges != :immersion && push!(ps, Param(:emersion, emersion; scale=sc, lower=t[1] - 10sc, upper=t[end] + 10sc))
     push!(ps, Param(:opacity, opacity; free=fit_opacity, lower=0.0, upper=1.0, scale=0.05))
+    if dust != :none
+        push!(ps, Param(:dust_width, Float64(something(dust_width, 2sc)); lower=0.0, upper=t[end] - t[1], scale=sc))
+        push!(ps, Param(:dust_opacity, dust_opacity; lower=0.0, upper=1.0, scale=0.05))
+    end
     prof = _cached_profile(dist, star_diam, lc.optics.λ, lc.optics.Δλ)
     fit_top = fit_flux && flux_top === nothing
     fit_bot = fit_flux && flux_bottom === nothing && !fit_opacity
@@ -88,7 +110,8 @@ function TimingProblem(lc::LightCurve; vel::Real, dist::Real, star_diam::Real=0.
         count(<(0.1), I0) >= 3 || (fit_bot = false)
     end
     p = TimingProblem(lc, ps, t, f, 1 ./ σ .^ 2, σ, abs(vel), abs(vel_emersion), dist, star_diam, edges,
-                      fit_top, fit_bot, Float64(something(flux_top, 1.0)), Float64(something(flux_bottom, 0.0)), prof)
+                      fit_top, fit_bot, Float64(something(flux_top, 1.0)), Float64(something(flux_bottom, 0.0)), prof,
+                      dust)
     _scan_edges!(p)
     return p
 end
@@ -99,13 +122,36 @@ function _timing_model(p::TimingProblem, v)
     te = p.edges == :immersion ? Inf : v[(k += 1) - 1]
     op = v[k]
     te > ti || return nothing
-    I = _model_intensity(p.t, ti, te, p.vel, p.vel_emersion, exptime(p.lc), p.profile, p.dist, p.star_diam,
+    I = if p.dust == :none
+        _model_intensity(p.t, ti, te, p.vel, p.vel_emersion, exptime(p.lc), p.profile, p.dist, p.star_diam,
                          p.lc.optics.λ, p.lc.optics.Δλ, op)
+    else
+        w, so = v[k+1], v[k+2]
+        if w > 0 && so > 0
+            _dust_intensity(p, ti, te, w, so, op)
+        else
+            _model_intensity(p.t, ti, te, p.vel, p.vel_emersion, exptime(p.lc), p.profile, p.dist, p.star_diam,
+                             p.lc.optics.λ, p.lc.optics.Δλ, op)
+        end
+    end
     # the bottom level is profiled only while the model has at least 3 deep points (as in LimbProblem):
     # otherwise a solution that barely dims any exposure would fit a drop with an absurd bottom level
     # (e.g. -900 for a model intensity 0.999) and pass for a good fit
     ft, fb = _flux_levels(I, p.f, p.w, p.flux_top, p.flux_bottom, p.fit_top, p.fit_bot && count(<(0.1), I) >= 3)
     return I, ft, fb
+end
+
+# body and dust as adjacent strips (amplitudes added): on a fine time grid for exposures longer than
+# five Fresnel scales (much faster, agrees to < 1e-3), otherwise by sub-sampling each exposure
+function _dust_intensity(p::TimingProblem, ti, te, w, so, op)
+    tims, tems, ops = p.dust == :immersion ? ([ti - w, ti], [ti, te], [so, op]) : ([ti, te], [te, te + w], [op, so])
+    λ, Δλ, texp = p.lc.optics.λ, p.lc.optics.Δλ, exptime(p.lc)
+    vs = [(p.vel + p.vel_emersion) / 2, (p.vel + p.vel_emersion) / 2]
+    if min(p.vel, p.vel_emersion) * texp > 5fresnel_scale(λ - Δλ / 2, p.dist)
+        return _multistrip_flux_grid(p.t, texp, tims, tems, vs, p.dist, p.star_diam, λ, Δλ, _transmission.(ops))
+    end
+    return _multi_intensity(p.t, tims, tems, [p.vel, p.vel], [p.vel_emersion, p.vel_emersion], texp, p.profile,
+                            p.dist, p.star_diam, λ, Δλ, ops)
 end
 
 function residuals(p::TimingProblem, v)
@@ -120,7 +166,9 @@ function derived(p::TimingProblem, v)
     m = _timing_model(p, v)
     _, ft, fb = m === nothing ? (nothing, NaN, NaN) : m
     p.edges == :both || return (flux_top=ft, flux_bottom=fb)
-    return (duration=v[2] - v[1], flux_top=ft, flux_bottom=fb)
+    p.dust == :none && return (duration=v[2] - v[1], flux_top=ft, flux_bottom=fb)
+    vs = p.dust == :immersion ? p.vel : p.vel_emersion
+    return (duration=v[2] - v[1], flux_top=ft, flux_bottom=fb, dust_km=v[4] * vs, dust_tau=-log1p(-v[5]))
 end
 
 "Model flux of a timing problem for the parameter values `v` (at the light-curve times)."
@@ -145,6 +193,7 @@ _degenerate(p::TimingProblem, v) = p.edges == :both && !(_min_intensity(p, v) < 
 function _scan_edges!(p::TimingProblem)
     sc = max(exptime(p.lc), 1e-3)
     v0 = [q.value for q in p.ps]
+    p.dust == :none || (v0[end] = 0.0)      # the edges are scanned without the dust (fast model)
     χ(v) = (r = residuals(p, v); r === nothing ? Inf : sum(abs2, r))
     function edgewise(v)
         v = copy(v)
@@ -174,6 +223,7 @@ function _scan_edges!(p::TimingProblem)
         isfinite(cb) && (v = best)
     end
     for (k, q) in enumerate(p.ps)
+        (p.dust != :none && q.name in (:dust_width, :dust_opacity)) && continue
         q.value = v[k]
     end
     return p

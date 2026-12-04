@@ -71,6 +71,7 @@ include("photometry/diffraction.jl")
 include("photometry/lightcurve.jl")
 include("photometry/atmosphere.jl")
 include("photometry/timing.jl")
+include("photometry/limits.jl")
 
 # events and limb fits
 include("event/chord.jl")
@@ -170,7 +171,7 @@ export LightCurve, Optics, read_lightcurve, read_pymovie, read_tangra, read_astr
        magnitude_drop, fresnel_scale, occultation_flux
 export Atmosphere, AtmosphereProfile, atmosphere_profile, atmosphere_flux, half_light_radius,
        xv93_atmosphere, pluto_atmosphere, pluto_atmosphere_do15, triton_atmosphere, DO15Temperature
-export TimingProblem, fit_timing, contact_times, contact_gaps, model_flux
+export TimingProblem, fit_timing, contact_times, contact_gaps, model_flux, opacity_limits
 export ComaModel, PowerLawComa, optical_depth, transmission, afrho_to_tau, tau_to_afrho, column_density,
        coma_transmission, sun_position_angle
 # events

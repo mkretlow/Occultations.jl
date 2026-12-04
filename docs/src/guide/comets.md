@@ -89,8 +89,45 @@ the asymmetry vanishes. An amplitude and an angle would not: the fit would stall
 To simulate an occultation by a comet, multiply a light curve of the nucleus by
 [`coma_transmission`](@ref)`(event, observer, coma, t; center, exptime)`.
 
+## Dust next to the nucleus, detection limits
+
+Dust lifted from the surface or a jet can dim the star just before the immersion or just after the
+emersion, over a few tens of kilometres, without a matching dimming on the other side. A
+semi-transparent strip (a screen in the sky plane) next to the nucleus models this in the timing
+fit. Along the chord, with `dust = :immersion`:
+
+```text
+flux 1 ──────────┐                 ┌──────────   free sky
+                 │  dust           │
+flux 1 − p       └───┐             │             blocks the fraction p = dust_opacity
+                     │  nucleus    │
+flux 0               └─────────────┘             opaque
+                 A   B             C
+                 └───┘ dust_width (dust_km = dust_width × vel)
+```
+
+(the levels are shown without diffraction, stellar disc and exposure, which the model includes):
+
+```julia
+r = fit_timing(lc; vel=v, dist=d, dust=:immersion)    # or :emersion
+r[:dust_km], r[:dust_opacity], r[:dust_tau]         # width along the chord, opacity, −ln(1 − opacity)
+```
+
+Dust layer and nucleus are computed together as adjacent strips with diffraction
+([`TimingProblem`](@ref)). `dust_tau` is the apparent optical depth: for particles much larger
+than the wavelength the light they diffract leaves the beam, and their optical depth is half of
+it. With exposures of many Fresnel scales the outer edge of a faint dust layer is poorly located: in
+a Monte Carlo test (dust layer 24 km, opacity 0.3, exposures of 7.6 km, noise 0.1) the scatter of the
+fitted width was four times the covariance error, while the opacity errors were right. Take the
+width from the posterior ([`sample`](@ref)) or a χ² profile.
+
+[`opacity_limits`](@ref)`(lc; vel, exclude)` gives the upper limits on the apparent opacity and the
+apparent equivalent width of further material along the chord (`nsigma` times the scatter outside
+the main event), with the samples above the limit; `bin_km` searches for wider, fainter structures
+in bins along the chord.
+
 ## Example and real cases
 
 * [A comet nucleus with a dust coma](../generated/sim_comet.md): a synthetic 29P-like event.
-* Planned: 29P/Schwassmann–Wachmann 1, three events in December 2022 and January 2023
-  ([Pereira et al. 2024](https://doi.org/10.48550/arXiv.2411.16358)).
+* [29P/Schwassmann–Wachmann 1, 2022 December 5](../generated/29p_2022.md): the single SOAR chord of
+  [Pereira2025](@citet), with the near-nucleus dust before the immersion and the detection limits.

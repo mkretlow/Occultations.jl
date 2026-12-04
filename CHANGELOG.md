@@ -8,6 +8,25 @@ All notable changes to Occultations.jl are documented here. The format follows
 
 ### Added
 
+- **Example `29p_2022.jl`**: the occultation by 29P/Schwassmann–Wachmann 1 on 2022 December 5
+  (Pereira et al. 2025, SOAR, light curve from the CDS): timings of the nucleus, the semi-transparent
+  dust before the immersion (τ′/2 = 0.16 −0.04 +0.05 vs 0.18 ± 0.02) with its posterior, the two
+  circular solutions and their astrometry, and the detection limits; the paper's quoted contact times
+  are 0.50 s earlier than its published light curve and model.
+- **Dust next to the body** in timing fits, modelled as a semi-transparent strip: `fit_timing(lc; …, dust=:immersion)`
+  (or `:emersion`) adds a strip of fitted width and opacity adjacent to the body, computed together
+  with it as adjacent strips with diffraction (dust or a jet close to the nucleus of a comet or
+  active Centaur). Parameters `dust_width`, `dust_opacity`; derived `dust_km`, `dust_tau`
+  (apparent optical depth). Long exposures (more than five Fresnel scales) use a new fine-grid
+  evaluation of the strip amplitudes with a running exposure integral (agrees with the
+  sub-sampled computation to < 10⁻³ and is about 70 times faster). A Monte Carlo test showed that
+  the covariance error of the dust width can be several times too small; the docstring and the
+  comet guide recommend the posterior.
+- **`opacity_limits(lc; vel, exclude, nsigma=3, bin_km)`**: upper limits on the apparent opacity and
+  the apparent equivalent width of further material along a chord, and the samples (or bins)
+  above them, as used for rings, jets and dust around small bodies. On the 29P SOAR light curve it
+  reproduces the published limits and single-point features (Pereira et al. 2025).
+
 - **Example `triton_2022.jl`**: the stellar occultation by Triton on 2022 October 6
   (Sicardy et al. 2024; Yuan et al. 2024 as a second comparison). Three light curves (HCT J band,
   GROWTH-India, Yanqi Lake), reduced for the example from the raw images of the Occultation Portal

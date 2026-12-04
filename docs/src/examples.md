@@ -95,6 +95,14 @@ chords, limb fit, astrometry, posterior and maps.
 | [2002 XV93](generated/2002xv93_2024.md) | (612533) 2002 XV93, 2024-01-10 | [Arimatsu2026](@citet) | light-curve fits, atmosphere detection |
 | [Triton 2022](generated/triton_2022.md) | Triton, 2022-10-06 | [Sicardy2024](@citet), [Yuan2024](@citet) | light curves reduced from the raw images, N₂ atmosphere, pressure p₁₄₀₀, central flash |
 
+## Reproduced: a comet
+
+*Dust next to the nucleus, detection limits.*
+
+| Example | Event | Publication | Shows |
+|---|---|---|---|
+| [29P 2022](generated/29p_2022.md) | 29P/Schwassmann–Wachmann 1, 2022-12-05 | [Pereira2025](@citet) | single SOAR chord, dust next to the nucleus (`fit_timing(…; dust)`), posterior, two circular solutions, `opacity_limits` |
+
 ## With differences: one event, few chords
 
 *Error estimates, star positions.*

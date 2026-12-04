@@ -1,0 +1,54 @@
+
+==============================================================================
+1. Prediction and station
+==============================================================================
+predicted geocentric closest approach (Horizons): 2022-12-05T08:14:19.7931, 5084 km; geocentric velocity 14.83 km/s
+distance 5.168 au, shadow velocity at SOAR 15.19 km/s, Fresnel scale 0.50 km at 0.65 µm
+light curve: 2997 points, 0.5 s exposures (7.6 km), 08:01:15.3777 – 08:26:13.3688 UTC
+
+==============================================================================
+2. The light curve
+==============================================================================
+
+==============================================================================
+3. Timings of the nucleus
+==============================================================================
+immersion 08:11:23.4985 ± 0.048 s, emersion 08:11:27.1531 ± 0.049 s (paper 08:11:23.00 ± 0.06, 08:11:26.64 ± 0.07)
+duration 3.655 ± 0.069 s = 55.5 km (paper 3.65 ± 0.09 s, 54.2 ± 1.3 km); χ²/dof = 1.113
+mid-time: this fit 08:11:25.3258, the paper's model 08:11:25.3143, the paper's text 08:11:24.820
+
+==============================================================================
+4. Dust next to the nucleus
+==============================================================================
+dust before the immersion: Δχ² = 20.4 (2 parameters); after the emersion: Δχ² = -0.1
+fit: width 20.3 km, opacity 0.320 ± 0.070, τ′ = 0.386 ± 0.103; nucleus 52.6 km
+posterior (median, 68 % interval):
+  dust width [km]    26.216 −6.444 +6.030   (paper: at least 23.4 km)
+  dust opacity       0.266 −0.064 +0.074
+  τ′ = −ln(1 − p)    0.306 −0.081 +0.100
+  τ′/2               0.153 −0.041 +0.050   (paper τ = 0.18 ± 0.02, Airy diffraction included)
+  nucleus chord [km] 52.8 −1.6 +1.6   (paper 51.7)
+
+==============================================================================
+5. Circular solutions and astrometry
+==============================================================================
+south: centre f =    7.6 ± 0.5 km, g =   -9.7 ± 0.9 km (χ² = 0.0e+00); offset from JPL    2.0 ± 0.1,   -2.6 ± 0.2 mas (paper    2.3,   -2.5 mas)
+north: centre f =   10.0 ± 0.5 km, g =   23.3 ± 0.9 km (χ² = 3.1e-27); offset from JPL    2.7 ± 0.1,    6.2 ± 0.2 mas (paper    1.0,    6.3 mas)
+separation of the two solutions: 8.8 mas (the paper's Table 1: 8.9 mas; its text: 6 mas)
+
+==============================================================================
+6. Upper limits on further material
+==============================================================================
+full resolution  n = 2988: E′ < 2.35 km, p′ < 0.309 (3σ)
+    r =  -4101.0 km: E′ = 2.41 km (3.1σ), flux 0.68
+    r =  -1715.9 km: E′ = 2.75 km (3.5σ), flux 0.64
+    r =    -37.2 km: E′ = 2.97 km (3.8σ), flux 0.61
+    r =   1732.6 km: E′ = 2.40 km (3.1σ), flux 0.68
+    r =   8629.5 km: E′ = 2.48 km (3.2σ), flux 0.67
+25-km bins       n =  907: E′ < 4.68 km, p′ < 0.187 (3σ)
+    r =   1785.7 km: E′ = 5.50 km (3.5σ), flux 0.78
+paper: E′ < 2.3 km, p′ < 0.3; single points at 1715 km (2.8 km, 3.6σ) and 1730 km (2.4 km, 3σ); 25-km features at 1352 km (τ 0.11) and 1797 km (τ 0.13)
+  bins shifted by  0.0 km: features at r = 1786 km
+  bins shifted by  8.0 km: features at r = -1355, 1793 km
+  bins shifted by 16.0 km: features at r = -45, 12526 km
+figures written to /home/mike/Astronomy/Julia/Occultations.jl/examples/output/29p_2022
