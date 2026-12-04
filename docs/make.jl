@@ -25,7 +25,7 @@ const REPRODUCED = ["makemake_2011", "varda_2018", "huya_2019", "2003vs2_2019", 
                     "2003uy117_2020",                                                # three-dimensional shape
                     "haumea_2017", "chariklo_2017_2020", "quaoar_2011_2022",         # rings
                     "2007oc10_2022",                                                 # double star
-                    "2002xv93_2024"]                                                 # atmosphere
+                    "2002xv93_2024", "triton_2022"]                                  # atmospheres
 const DIFFERENCES = ["2007uk126_2014", "2002tc302_2018", "chiron_2018_2019", "1995sm55_2024",  # few chords
                      "huya_2023", "huya_2023_satellite",                             # negative chords, satellite
                      "2003az84_2012_2014", "2002kx14_2020_2023"]                     # several events

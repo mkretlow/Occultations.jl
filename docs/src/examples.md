@@ -86,13 +86,14 @@ chords, limb fit, astrometry, posterior and maps.
 |---|---|---|---|
 | [2007 OC10](generated/2007oc10_2022.md) | (470316) 2007 OC10, 2022 | [GomezLimon2025](@citet) | a double star: the light curves of 13 stations fitted directly, posterior |
 
-## Reproduced: an atmosphere
+## Reproduced: atmospheres
 
 *Light curves fitted directly, ray-traced refraction.*
 
 | Example | Event | Publication | Shows |
 |---|---|---|---|
 | [2002 XV93](generated/2002xv93_2024.md) | (612533) 2002 XV93, 2024-01-10 | [Arimatsu2026](@citet) | light-curve fits, atmosphere detection |
+| [Triton 2022](generated/triton_2022.md) | Triton, 2022-10-06 | [Sicardy2024](@citet), [Yuan2024](@citet) | light curves reduced from the raw images, N₂ atmosphere, pressure p₁₄₀₀, central flash |
 
 ## With differences: one event, few chords
 

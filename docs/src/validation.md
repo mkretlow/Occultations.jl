@@ -27,7 +27,9 @@
   2003 UY117 occultation [Kretlow2024](@citep) reproduces the published limb, χ²/dof and
   astrometry. For 2002 XV93 [Arimatsu2026](@citep), the ray-traced atmosphere reproduces the
   authors' model light curves to 0.01 rms, and the joint light-curve fit recovers their
-  surface pressures for CH₄, N₂ and CO within about half their errors.
+  surface pressures for CH₄, N₂ and CO within about half their errors; for Triton 2022 [Sicardy2024](@citep),
+  three light curves reduced from the raw images give p₁₄₀₀ within 1σ of the paper and the shadow
+  centre within 3 km.
 * Generic engine: χ² profiles and confidence intervals at parameter bounds and for flat
   profiles; infinite σ for directions the data do not constrain; light curves with an event
   between two exposures or wholly inside it; negative chords crossed between their samples;
@@ -35,7 +37,7 @@
 
 The live services (MPC codes, Horizons, SBDB; `using HTTP`) were checked by hand and are not
 part of the automated tests. The real-event atmosphere results come from the 2002 XV93
-example; the atmosphere tests use synthetic data.
+and Triton 2022 examples; the atmosphere tests use synthetic data.
 
 Synthetic-data validation is no substitute for real events: compare with published
 reductions (e.g. SORA, Occult) before relying on new results.

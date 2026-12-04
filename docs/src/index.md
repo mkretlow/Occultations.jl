@@ -10,7 +10,7 @@ Reduction and analysis of stellar occultations by solar-system bodies in Julia:
   Pluto-like inversion layer, free molecular flow, or any temperature profile T(r) such as the
   Dias-Oliveira et al. 2015 template) ray-traced to the refracted flux in the shadow (near and
   far limb, limb-curvature focusing, central flash with the stellar disc, surface edge), e.g.
-  Pluto, Triton [MarquesOliveira2022](@citep) or (612533) 2002 XV93 [Arimatsu2026](@citep);
+  Pluto, Triton [MarquesOliveira2022, Sicardy2024](@citep) or (612533) 2002 XV93 [Arimatsu2026](@citep);
   the pressure at the surface or a reference radius is a fit parameter, the flux of the body
   itself can be fitted per light curve;
 * **limb fits** – one or several events; a 2-D ellipse (default), circle, triaxial

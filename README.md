@@ -165,8 +165,9 @@ analysis (as in the manual). Each example writes its figures and printed results
 | [`quaoar_2011_2022.jl`](examples/quaoar_2011_2022.jl) | (50000) Quaoar, 2011 and 2022 | Braga-Ribas et al. 2013, Pereira et al. 2023 | limb, two rings |
 | ***Reproduced: a double star*** | | | *light curves fitted directly, posterior* |
 | [`2007oc10_2022.jl`](examples/2007oc10_2022.jl) | (470316) 2007 OC10, 2022 | Gómez-Limón et al. 2025 | a double star: light curves fitted directly, posterior |
-| ***Reproduced: an atmosphere*** | | | *light curves fitted directly, ray-traced refraction* |
+| ***Reproduced: atmospheres*** | | | *light curves fitted directly, ray-traced refraction* |
 | [`2002xv93_2024.jl`](examples/2002xv93_2024.jl) | (612533) 2002 XV93, 2024-01-10 | Arimatsu et al. 2026 | light-curve fits, atmosphere detection |
+| [`triton_2022.jl`](examples/triton_2022.jl) | Triton, 2022-10-06 | Sicardy et al. 2024, Yuan et al. 2024 | light curves from the raw images, N₂ atmosphere, central flash |
 | ***With differences: one event, few chords*** | | | *error estimates, star positions* |
 | [`2007uk126_2014.jl`](examples/2007uk126_2014.jl) | (229762) 2007 UK126, 2014-11-15 | Schindler et al. 2017 | three chords, non-Gaussian posterior |
 | [`2002tc302_2018.jl`](examples/2002tc302_2018.jl) | 2002 TC302, 2018-01-28 | Ortiz et al. 2020 | σ_limb, clock offsets, star position |

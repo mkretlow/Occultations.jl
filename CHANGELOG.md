@@ -8,6 +8,16 @@ All notable changes to Occultations.jl are documented here. The format follows
 
 ### Added
 
+- **Example `triton_2022.jl`**: the stellar occultation by Triton on 2022 October 6
+  (Sicardy et al. 2024; Yuan et al. 2024 as a second comparison). Three light curves (HCT J band,
+  GROWTH-India, Yanqi Lake), reduced for the example from the raw images of the Occultation Portal
+  with Lightcurves.jl (Neptune's radial profile removed; HCT read times reconstructed from the
+  file-writing seconds of the detector ramps); stored with a description of the reduction in
+  `examples/data/triton_20221006/`. Joint fit of the light curves with `triton_atmosphere()` and
+  Triton's flux share per light curve: p₁₄₀₀ = 1.25 ± 0.13 µbar (paper 1.211 ± 0.039 µbar with
+  CHEOPS), closest approach within 3 km of the paper, the central flash at Yanqi Lake, the
+  pressure–cross-track degeneracy of two sites in the χ² profile.
+
 - **Earth orientation (IERS EOP)**: `read_eop` reads the IERS `finals` series (UT1 − UTC, polar
   motion, measured/predicted flags) into an `EOPTable`; `set_eop!` sets it for all computations,
   `earth_orientation(t)` reports the values used and whether they are measured. All functions that

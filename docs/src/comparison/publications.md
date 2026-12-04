@@ -1,7 +1,8 @@
 # Occultations.jl compared with published reductions
 
-Twenty-three published occultation studies were re-reduced with Occultations.jl from the timings,
-stations and stars given in the papers (2002 XV93 and 2007 OC10: from the authors' light curves) (DOIs in
+Twenty-four published occultation studies were re-reduced with Occultations.jl from the timings,
+stations and stars given in the papers (2002 XV93 and 2007 OC10: from the authors' light curves; Triton 2022: from
+light curves reduced for this manual from the raw images) (DOIs in
 [`references/`](https://github.com/mkretlow/Occultations.jl/blob/main/references/README.md)). The examples, their data and their complete printed
 output are listed below, grouped by the kind of analysis (as in the overview of the examples):
 first the cases the package reproduces, then those with differences from the publication.
@@ -27,8 +28,9 @@ first the cases the package reproduces, then those with differences from the pub
 | (50000) Quaoar | 2011-05-04 and 2022-08-09 | [BragaRibas2013](@citet), ApJ 773, 26; [Pereira2023](@citet), A&A 673, L4 | [script](https://github.com/mkretlow/Occultations.jl/blob/main/examples/quaoar_2011_2022.jl) · [data](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/quaoar_2011_2022.jl) · [output](https://github.com/mkretlow/Occultations.jl/blob/main/examples/output/quaoar_2011_2022/output.txt) |
 | ***Reproduced: a double star*** | | | |
 | (470316) 2007 OC10 | 2022-08-22 (double star) | [GomezLimon2025](@citet), A&A 697, A157 (light curves at the CDS) | [script](https://github.com/mkretlow/Occultations.jl/blob/main/examples/2007oc10_2022.jl) · [data](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/2007oc10_20220822.jl) · [output](https://github.com/mkretlow/Occultations.jl/blob/main/examples/output/2007oc10_2022/output.txt) |
-| ***Reproduced: an atmosphere*** | | | |
+| ***Reproduced: atmospheres*** | | | |
 | (612533) 2002 XV93 | 2024-01-10 | [Arimatsu2026](@citet), Nature Astronomy | [script](https://github.com/mkretlow/Occultations.jl/blob/main/examples/2002xv93_2024.jl) · [data](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/2002xv93_20240110.jl) · [data 2](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/2002xv93_zenodo/README.md) · [output](https://github.com/mkretlow/Occultations.jl/blob/main/examples/output/2002xv93_2024/output.txt) |
+| Triton | 2022-10-06 | [Sicardy2024](@citet), A&A 682, L24; [Yuan2024](@citet), A&A 684, L13 | [script](https://github.com/mkretlow/Occultations.jl/blob/main/examples/triton_2022.jl) · [data](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/triton_20221006.jl) · [light curves](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/triton_20221006/README.md) · [output](https://github.com/mkretlow/Occultations.jl/blob/main/examples/output/triton_2022/output.txt) |
 | ***With differences: one event, few chords*** | | | |
 | (229762) 2007 UK126 | 2014-11-15 | [Schindler2017](@citet), A&A 600, A12 | [script](https://github.com/mkretlow/Occultations.jl/blob/main/examples/2007uk126_2014.jl) · [data](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/2007uk126_20141115.jl) · [output](https://github.com/mkretlow/Occultations.jl/blob/main/examples/output/2007uk126_2014/output.txt) |
 | (84522) 2002 TC302 | 2018-01-28 | [Ortiz2020](@citet), A&A 639, A134 | [script](https://github.com/mkretlow/Occultations.jl/blob/main/examples/2002tc302_2018.jl) · [data](https://github.com/mkretlow/Occultations.jl/blob/main/examples/data/2002tc302_20180128.jl) · [output](https://github.com/mkretlow/Occultations.jl/blob/main/examples/output/2002tc302_2018/output.txt) |
@@ -523,7 +525,7 @@ Findings:
   piecewise linear in the contact times and its Jacobian by finite differences is unreliable.
   The posterior gives the uncertainties.
 
-## Reproduced: an atmosphere
+## Reproduced: atmospheres
 
 *Light curves fitted directly, ray-traced refraction.*
 
@@ -577,6 +579,40 @@ Findings:
   limb fits the chord durations but not the gradual ingress/egress at Kiso, nor the dip in
   the Fukushima light curve (flux ≈ 0.5 at closest approach, a few km outside the
   surface shadow of the fit).
+
+### Triton, 2022 October 6
+
+Three of the four light curves of [Sicardy2024](@citet), reduced here from the raw images
+(Occultation Portal): HCT (2.0 m, J band, 0.21 s reads) and GROWTH-India (0.7 m, R, egress only) at
+Hanle, India, and Yanqi Lake (0.7 m, Rc), China. The CHEOPS light curve of the paper is not used.
+Model as in the paper: a spherical, transparent N₂ atmosphere with the temperature profile of
+[MarquesOliveira2022](@citet) (`triton_atmosphere()`), Triton's radius fixed at 1353 km; free:
+p₁₄₀₀, the shadow centre and Triton's share of the flux in each light curve.
+[Yuan2024](@citet) reduced 23 other light curves of the same event.
+
+| Quantity | Sicardy et al. 2024 | Yuan et al. 2024 | Occultations.jl |
+|---|---|---|---|
+| Light curves | 4 (CHEOPS, HCT, GROWTH, Yanqi Lake) | 23 (China) | 3 (HCT, GROWTH, Yanqi Lake) |
+| p₁₄₀₀, one clock | 1.211 ± 0.039 µbar | 1.173 +0.018 −0.011 µbar | 1.218 ± 0.116 µbar |
+| p₁₄₀₀, clock offsets at Hanle | – | – | 1.247 ± 0.128 µbar (χ² profile 1.154–1.497) |
+| Surface pressure | 14.54 ± 0.47 µbar | 14.07 +0.21 −0.13 µbar | 14.96 µbar (p_surf/p₁₄₀₀ = 12.00) |
+| Geocentric closest approach | 14:39:46.26 ± 0.04, 4067 ± 3 km | 14:39:46.22, 4069.0 ± 0.6 km | 14:39:45.96, 4064.1 km (one clock: 14:39:46.14, 4079.0 km) |
+| χ²/dof | 0.84 | – | 0.93 |
+| Triton's share of the flux φ₀ | fitted, not given | – | 0.177 (Rc), 0.179 (J), 0.192 (R) |
+
+Findings:
+
+* The pressure agrees with both papers. Without CHEOPS it is three times less precise.
+* **Degeneracy**: with two sites the pressure is correlated with the distance of the chords from
+  the shadow centre; the χ² profile has a second, shallower minimum near 2.2 µbar (Δχ² ≈ 5.5, the
+  centre 40 km further south), and the best fit lies in a flat valley (fits from nearby starts
+  differ by up to 0.08 µbar at Δχ² ≈ 0.02).
+* **Timing of HCT**: the file headers give only the second in which each ramp of reads was
+  written. The ramp cadence was reconstructed from the seconds of 38 ramps (phase ±0.04 s); the
+  delay between the last read and the writing is unknown. The fitted offset is −0.46 ± 0.20 s
+  (GROWTH: −0.74 ± 0.49 s); with these offsets the closest approach agrees with the paper to 3 km.
+* The faint central flash in the Yanqi Lake light curve, noted by the paper, is reproduced by the
+  ray-traced model.
 
 ## With differences: one event, few chords
 
