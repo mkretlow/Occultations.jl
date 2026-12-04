@@ -281,7 +281,11 @@ function query_sbdb end
     query_gaia(source_id; release="dr3", service=:auto, vizier=VIZIER_MIRRORS[1]) -> Star
     query_gaia(ra, dec; radius_arcsec=2, release="dr3", maxmag=Inf, service=:auto, vizier=...) -> Vector{Star}
 
-Retrieve stars from Gaia DR3 (or `release = "dr2"`). Requires `using HTTP`.
+Retrieve stars from Gaia DR4 (`release = "dr4"`), DR3 (the default) or DR2. Requires `using HTTP`.
+The [`Star`](@ref) gets the astrometric correlations (`corr`, used by [`position_covariance`](@ref))
+and the quality indicators (`quality`: RUWE, double-peak fraction, duplicated or non-single-star
+flags in DR3, unreliable-astrometry and blend flags in DR4; [`star_quality_warnings`](@ref)).
+Gaia DR4 (reference epoch 2017.5) is read from the ESA archive only: it is not on VizieR yet.
 
 `service`: `:esa` (the Gaia archive TAP service), `:vizier` (the CDS VizieR copy, I/355/gaiadr3 or I/345/gaia2) or
 `:auto` (the default: ESA, and VizieR if the archive fails, e.g. during maintenance, when it returns an HTML page
@@ -310,10 +314,23 @@ const _VIZIER_COLS = ("Source" => "source_id", "RA_ICRS" => "ra", "DE_ICRS" => "
                       "e_DE_ICRS" => "dec_error", "pmRA" => "pmra", "e_pmRA" => "pmra_error", "pmDE" => "pmdec",
                       "e_pmDE" => "pmdec_error", "Plx" => "parallax", "e_Plx" => "parallax_error",
                       "RV" => "radial_velocity", "Gmag" => "phot_g_mean_mag", "BPmag" => "phot_bp_mean_mag",
-                      "RPmag" => "phot_rp_mean_mag")
+                      "RPmag" => "phot_rp_mean_mag",
+                      "RADEcor" => "ra_dec_corr", "RAPlxcor" => "ra_parallax_corr", "RApmRAcor" => "ra_pmra_corr",
+                      "RApmDEcor" => "ra_pmdec_corr", "DEPlxcor" => "dec_parallax_corr", "DEpmRAcor" => "dec_pmra_corr",
+                      "DEpmDEcor" => "dec_pmdec_corr", "PlxpmRAcor" => "parallax_pmra_corr",
+                      "PlxpmDEcor" => "parallax_pmdec_corr", "pmRApmDEcor" => "pmra_pmdec_corr",
+                      "RUWE" => "ruwe", "IPDfmp" => "ipd_frac_multi_peak", "IPDgofha" => "ipd_gof_harmonic_amplitude",
+                      "epsi" => "astrometric_excess_noise", "sepsi" => "astrometric_excess_noise_sig",
+                      "Dup" => "duplicated_source", "NSS" => "non_single_star", "DR3Name" => "designation")
 _vizier_catalog(release) = release == "dr3" ? ("I/355/gaiadr3", "2016.0") :
                            release == "dr2" ? ("I/345/gaia2", "2015.5") :
-                           throw(ArgumentError("release must be \"dr3\" or \"dr2\""))
+                           release == "dr4" ? throw(ArgumentError("Gaia DR4 is not on VizieR yet: use service = :esa")) :
+                           throw(ArgumentError("release must be \"dr4\", \"dr3\" or \"dr2\""))
+
+# Gaia quality indicators copied into `Star.quality` (those present in the row); DR3 and DR4 differ
+const _GAIA_QUALITY = ("ruwe", "ipd_frac_multi_peak", "ipd_gof_harmonic_amplitude", "astrometric_excess_noise",
+                       "astrometric_excess_noise_sig", "duplicated_source", "non_single_star",
+                       "unreliable_astrometry", "blended", "astrometric_params", "visibility_periods_used")
 
 
 function _parse_vizier_tsv(text::AbstractString, epoch::AbstractString)
@@ -337,13 +354,28 @@ end
 _gnum(d, k) = (v = get(d, k, ""); isempty(v) ? NaN : parse(Float64, v))
 _gnum0(d, k) = (v = _gnum(d, k); isnan(v) ? 0.0 : v)
 
+# booleans of the archive ("true"/"false") and VizieR ("1"/"0", empty) as numbers
+_gflag(v) = lowercase(v) in ("true", "t") ? 1.0 : lowercase(v) in ("false", "f") ? 0.0 : parse(Float64, v)
+
 function _gaia_star(d)
     mag = Dict{String,Float64}()
     for (k, b) in (("phot_g_mean_mag", "G"), ("phot_bp_mean_mag", "BP"), ("phot_rp_mean_mag", "RP"))
         v = _gnum(d, k)
         isnan(v) || (mag[b] = v)
     end
-    return Star(_gnum(d, "ra"), _gnum(d, "dec"); source_id=d["source_id"], name="Gaia " * d["source_id"],
+    corr = Dict{Symbol,Float64}()
+    for k in _CORR_KEYS
+        v = _gnum(d, string(k, "_corr"))
+        isnan(v) || (corr[k] = v)
+    end
+    quality = Dict{String,Float64}()
+    for k in _GAIA_QUALITY
+        v = strip(get(d, k, ""))
+        isempty(v) || (quality[k] = _gflag(v))
+    end
+    name = strip(get(d, "designation", ""))
+    return Star(_gnum(d, "ra"), _gnum(d, "dec"); source_id=d["source_id"],
+                name=isempty(name) ? "Gaia " * d["source_id"] : String(name), corr=corr, quality=quality,
                 pmra=_gnum0(d, "pmra"), pmdec=_gnum0(d, "pmdec"), parallax=_gnum0(d, "parallax"),
                 rv=_gnum0(d, "radial_velocity"), epoch=_gnum(d, "ref_epoch"),
                 ra_err=_gnum0(d, "ra_error"), dec_err=_gnum0(d, "dec_error"),

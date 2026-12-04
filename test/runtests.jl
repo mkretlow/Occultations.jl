@@ -175,6 +175,34 @@ Source\tRA_ICRS\tDE_ICRS\te_RA_ICRS\te_DE_ICRS\tpmRA\te_pmRA\tpmDE\te_pmDE\tPlx\
     @test isapprox(gs.pmra, 12.562) && isapprox(gs.parallax, 2.6535) && gs.epoch == 2016.0 && isapprox(gs.mag["G"], 13.39895)
     @test_throws ErrorException Occultations._parse_vizier_tsv(html, "2016.0")
     @test Occultations._vizier_catalog("dr2")[1] == "I/345/gaia2"
+    @test_throws ArgumentError Occultations._vizier_catalog("dr4")          # DR4 is not on VizieR
+    # Gaia DR4 row (archive names): designation, epoch 2017.5, correlations, quality flags
+    hdr = "source_id,designation,ra,dec,ref_epoch,ra_error,dec_error,parallax,parallax_error,pmra,pmra_error,pmdec," *
+          "pmdec_error,ra_dec_corr,ra_parallax_corr,ra_pmra_corr,ra_pmdec_corr,dec_parallax_corr,dec_pmra_corr," *
+          "dec_pmdec_corr,parallax_pmra_corr,parallax_pmdec_corr,pmra_pmdec_corr,ruwe,ipd_frac_multi_peak," *
+          "unreliable_astrometry,blended"
+    row(ruwe, unrel) = "888441442906065536,Gaia DR4 888441442906065536,102.68285577,29.39663551,2017.5,0.0493,0.0339,0.167," *
+                       "0.0512,-0.740,0.0346,-1.855,0.0273,-0.217,-0.137,-0.086,0.240,-0.039,0.188,-0.498,0.013,-0.023,-0.135," *
+                       "$(ruwe),0,$(unrel),0"
+    g4 = Occultations._gaia_star(Occultations._parse_tap_csv(hdr * "\n" * row(0.997, "false") * "\n")[1])
+    @test g4.name == "Gaia DR4 888441442906065536" && g4.epoch == 2017.5 && length(g4.corr) == 10
+    @test g4.corr[:dec_pmdec] ≈ -0.498 && g4.quality["ruwe"] ≈ 0.997 && g4.quality["unreliable_astrometry"] == 0
+    @test isempty(star_quality_warnings(g4))
+    g4b = Occultations._gaia_star(Occultations._parse_tap_csv(hdr * "\n" * row(2.5, "true") * "\n")[1])
+    @test length(star_quality_warnings(g4b)) == 2
+    # position covariance: no correlations and no parallax error → the uncorrelated propagation
+    t26 = Epoch("2026-01-01")
+    s0 = Star(10.0, 20.0; epoch=2016.0, ra_err=0.1, dec_err=0.2, pmra_err=0.05, pmdec_err=0.03)
+    Δt = Occultations.julian_year(t26) - 2016.0
+    @test all(position_error(s0, t26) .≈ (hypot(0.1, Δt * 0.05), hypot(0.2, Δt * 0.03)))
+    @test position_covariance(s0, t26)[1, 2] == 0
+    s1 = Star(10.0, 20.0; epoch=2016.0, ra_err=0.1, pmra_err=0.05, corr=Dict(:ra_pmra => 1.0))   # fully correlated: linear sum
+    @test position_error(s1, t26)[1] ≈ 0.1 + Δt * 0.05
+    s2 = Star(10.0, 20.0; epoch=2016.0, parallax_err=0.3)                    # the parallax enters through P(t) ≤ 1
+    @test 0 < position_error(s2, t26)[1] <= 0.3 + 1e-12 && 0 < position_error(s2, t26)[2] <= 0.3 + 1e-12
+    C = position_covariance(g4, t26)
+    @test C ≈ C' && all(eigvals(Symmetric(C)) .> 0)
+    @test_throws ArgumentError Star(10.0, 20.0; corr=Dict(:ra_foo => 0.5))
     # light curve from ISO time strings with sub-millisecond digits
     lcs = LightCurve(["2024-08-04T18:35:18.2541633", "2024-08-04T18:35:18.7430657", "2024-08-04T18:35:19.2541633"],
                      [1.0, 0.9, 1.0]; exptime=0.5)

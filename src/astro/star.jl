@@ -1,7 +1,7 @@
 """
     Star(; ra, dec, pmra=0, pmdec=0, parallax=0, rv=0, epoch=2016.0,
            ra_err=0, dec_err=0, pmra_err=0, pmdec_err=0, parallax_err=0,
-           mag=Dict(), diameter=NaN, name="", source_id="")
+           corr=Dict(), quality=Dict(), mag=Dict(), diameter=NaN, name="", source_id="")
 
 A catalogue star.
 
@@ -9,8 +9,16 @@ A catalogue star.
 * `pmra`       – proper motion in RA, μα* = μα cos δ [mas/yr]
 * `pmdec`      – proper motion in Dec [mas/yr]
 * `parallax`   – [mas]; `rv` – radial velocity [km/s]
-* `epoch`      – catalogue epoch as a Julian year (Gaia DR3: 2016.0)
+* `epoch`      – catalogue epoch as a Julian year (Gaia DR3: 2016.0, DR4: 2017.5)
 * `*_err`      – uncertainties [mas, mas/yr]
+* `corr`       – correlation coefficients of the astrometric parameters, keys `:ra_dec`, `:ra_parallax`,
+                 `:ra_pmra`, `:ra_pmdec`, `:dec_parallax`, `:dec_pmra`, `:dec_pmdec`, `:parallax_pmra`,
+                 `:parallax_pmdec`, `:pmra_pmdec` (Gaia `*_corr`; missing ones are 0), used by
+                 [`position_covariance`](@ref)
+* `quality`    – catalogue quality indicators, e.g. `"ruwe"`, `"ipd_frac_multi_peak"`,
+                 `"ipd_gof_harmonic_amplitude"`, `"astrometric_excess_noise"`, `"duplicated_source"`,
+                 `"non_single_star"` (DR3), `"unreliable_astrometry"`, `"blended"` (DR4); see
+                 [`star_quality_warnings`](@ref)
 * `mag`        – magnitudes, e.g. `Dict("G"=>12.3, "V"=>12.8, "K"=>10.1)`
 * `diameter`   – angular diameter [mas]; estimated from magnitudes if NaN
                  and V and K are available (see [`star_diameter_kervella`](@ref)).
@@ -32,6 +40,8 @@ Base.@kwdef mutable struct Star
     parallax_err::Float64 = 0.0
     mag::Dict{String,Float64} = Dict{String,Float64}()
     diameter::Float64 = NaN
+    corr::Dict{Symbol,Float64} = Dict{Symbol,Float64}()
+    quality::Dict{String,Float64} = Dict{String,Float64}()
 end
 
 function Star(ra, dec; kwargs...)
@@ -43,6 +53,12 @@ function Star(ra, dec; kwargs...)
     haskey(kw, :source_id) && (kw[:source_id] = string(kw[:source_id]))
     if haskey(kw, :mag)
         kw[:mag] = Dict{String,Float64}(string(k) => Float64(v) for (k, v) in kw[:mag])
+    end
+    haskey(kw, :corr) && (kw[:corr] = Dict{Symbol,Float64}(Symbol(k) => Float64(v) for (k, v) in kw[:corr]))
+    haskey(kw, :quality) && (kw[:quality] = Dict{String,Float64}(string(k) => Float64(v) for (k, v) in kw[:quality]))
+    if haskey(kw, :corr)
+        bad = setdiff(keys(kw[:corr]), _CORR_KEYS)
+        isempty(bad) || throw(ArgumentError("unknown correlation keys $(collect(bad)); use $(_CORR_KEYS)"))
     end
     s = Star(; ra=parse_ra(ra), dec=parse_dec(dec), kw...)
     if isnan(s.diameter)
@@ -134,14 +150,63 @@ function geocentric(s::Star, t; offset=nothing)
     return r, de
 end
 
+const _CORR_KEYS = (:ra_dec, :ra_parallax, :ra_pmra, :ra_pmdec, :dec_parallax, :dec_pmra, :dec_pmdec,
+                    :parallax_pmra, :parallax_pmdec, :pmra_pmdec)
+
+"""
+    position_covariance(star, t) -> 2×2 matrix [mas²]
+
+Covariance of the geocentric position (α*, δ) of the star at epoch `t`, propagated from the
+five-parameter catalogue covariance (position, parallax, proper motion with their correlations
+`star.corr`): the position moves by `Δt μ` and by the parallax `ϖ P(t)` with the parallax factors
+P of the Earth's barycentric position at `t`. Without correlations this reduces to the
+uncorrelated errors; the parallax error enters through the parallax factors (≤ 1).
+"""
+function position_covariance(s::Star, t)
+    t = _epoch(t)
+    Δt = julian_year(t) - s.epoch
+    α, δ = s.ra * DEG2RAD, s.dec * DEG2RAD
+    X, Y, Z = earth_barycentric(t)                      # au
+    Pα = X * sin(α) - Y * cos(α)
+    Pδ = X * cos(α) * sin(δ) + Y * sin(α) * sin(δ) - Z * cos(δ)
+    σ = (s.ra_err, s.dec_err, s.parallax_err, s.pmra_err, s.pmdec_err)    # order α*, δ, ϖ, μα*, μδ
+    names = (:ra, :dec, :parallax, :pmra, :pmdec)
+    ρ(i, j) = i == j ? 1.0 : get(s.corr, Symbol(names[min(i, j)], "_", names[max(i, j)]), 0.0)
+    C = [ρ(i, j) * σ[i] * σ[j] for i in 1:5, j in 1:5]
+    J = [1.0 0.0 Pα Δt 0.0; 0.0 1.0 Pδ 0.0 Δt]
+    return J * C * J'
+end
+
 """
     position_error(star, t) -> (σα*, σδ) [mas]
 
-Catalogue position uncertainty propagated to epoch `t` with the proper-motion errors.
+Catalogue position uncertainty propagated to epoch `t` (the square roots of the diagonal of
+[`position_covariance`](@ref): proper motions, parallax and correlations).
 """
 function position_error(s::Star, t)
-    Δt = julian_year(_epoch(t)) - s.epoch
-    return hypot(s.ra_err, Δt * s.pmra_err), hypot(s.dec_err, Δt * s.pmdec_err)
+    C = position_covariance(s, t)
+    return sqrt(C[1, 1]), sqrt(C[2, 2])
+end
+
+"""
+    star_quality_warnings(star) -> Vector{String}
+
+Reasons to distrust the catalogue astrometry of a star (an unresolved companion, a blend, a poor
+single-star solution): RUWE > 1.4, `ipd_frac_multi_peak` > 10 % (double peaks in the image scans), a
+duplicated source, a non-single-star solution (DR3), unreliable astrometry or a blend (DR4). Empty if the catalogue gave no reason (or no quality indicators are known). An
+[`Event`](@ref) warns about them; such stars can also show two-step events.
+"""
+function star_quality_warnings(s::Star)
+    q = s.quality
+    w = String[]
+    v(k) = get(q, k, NaN)
+    v("ruwe") > 1.4 && push!(w, "RUWE = $(round(v("ruwe"); digits=2)) > 1.4 (poor single-star fit: possibly a close binary)")
+    v("ipd_frac_multi_peak") > 10 && push!(w, "ipd_frac_multi_peak = $(Int(v("ipd_frac_multi_peak"))) % (double images in the scans)")
+    v("duplicated_source") > 0 && push!(w, "duplicated source")
+    v("non_single_star") > 0 && push!(w, "non-single-star solution (non_single_star = $(Int(v("non_single_star"))))")
+    v("unreliable_astrometry") > 0 && push!(w, "astrometry flagged unreliable")
+    v("blended") > 0 && push!(w, "blended (blended = $(Int(v("blended"))))")
+    return w
 end
 
 """

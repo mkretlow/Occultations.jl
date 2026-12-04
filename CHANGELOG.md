@@ -8,6 +8,17 @@ All notable changes to Occultations.jl are documented here. The format follows
 
 ### Added
 
+- **Gaia DR4**: `query_gaia(…; release="dr4")` reads `gaiadr4.gaia_source` from the ESA archive (reference
+  epoch 2017.5; DR4 is not on VizieR yet, so there is no VizieR fallback for it). Stars from Gaia now carry
+  the catalogue designation as name ("Gaia DR4 …").
+- **Full astrometric covariance of stars**: `Star` has `corr` (the ten Gaia correlation coefficients,
+  filled by `query_gaia` from the archive and from VizieR) and `position_covariance(star, t)` propagates
+  the five-parameter covariance (positions, parallax with its parallax factors, proper motions) to an epoch.
+- **Quality flags of stars**: `Star.quality` (RUWE, double-peak fraction, harmonic amplitude, excess noise;
+  duplicated and non-single-star flags in DR3; unreliable-astrometry and blend flags in DR4) and
+  `star_quality_warnings(star)`; an `Event` warns once per star when the catalogue gives a reason to
+  distrust its astrometry (RUWE > 1.4, double peaks > 10 %, …).
+
 - **Example `29p_2022.jl`**: the occultation by 29P/Schwassmann–Wachmann 1 on 2022 December 5
   (Pereira et al. 2025, SOAR, light curve from the CDS): timings of the nucleus, the semi-transparent
   dust before the immersion (τ′/2 = 0.16 −0.04 +0.05 vs 0.18 ± 0.02) with its posterior, the two
@@ -55,6 +66,11 @@ All notable changes to Occultations.jl are documented here. The format follows
   `EphemPlane` (its elements define the geometry). `deflection=false` restores the previous results.
 
 ### Changed
+
+- `position_error(star, t)` now includes the parallax error and the correlations (it is the square root of
+  the diagonal of `position_covariance`); for stars without correlations and with a parallax error the
+  values change slightly (e.g. −2 to −10 % for the 29P star of 2022 with DR3 correlations). Astrometry
+  errors from `astrometry(fit)` change accordingly.
 
 - Results of the occultation geometry change by the light deflection above (up to a few mas;
   shifts of the shadow, the chords and the astrometry, not of the fitted shapes). The `dut1`

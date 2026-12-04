@@ -8,7 +8,8 @@
 One occultation of `star` by `body`. The reference epoch `tref` is the geocentric closest
 approach searched within `t ± window` seconds (pass `window=0` to use `t` itself). Add
 observations with `push!(event, chord)`. Per-chord [`Track`](@ref)s are computed when
-first needed and cached.
+first needed and cached. If the catalogue flags the star (RUWE > 1.4, a double image, a
+non-single-star solution, …; [`star_quality_warnings`](@ref)), a warning is given once per star.
 """
 struct Event
     name::String
@@ -27,6 +28,9 @@ function Event(star::Star, body::Body, t; chords=Chord[], name::AbstractString="
           (epoch=t, ca_km=d, ca_arcsec=d / p.dist * RAD2ARCSEC, pa=mod(atand(-p.f, -p.g), 360.0),
            vel=hypot(p.vf, p.vg), dist_km=p.dist))
     nm = isempty(name) ? "$(body.name), $(isot(ca.epoch; digits=0))" : String(name)
+    w = star_quality_warnings(star)
+    isempty(w) || @warn "Event $(nm): the catalogue astrometry of $(_label(star)) may be unreliable: " *
+                        join(w, "; ") maxlog = 1 _id = Symbol("starquality_", _label(star))
     ev = Event(nm, star, body, ca.epoch, ca, Chord[], Dict{String,Track}())
     foreach(c -> push!(ev, c), chords)
     return ev

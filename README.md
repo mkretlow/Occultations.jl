@@ -39,7 +39,8 @@ Reduction and analysis of stellar occultations by solar-system bodies in Julia:
   position uncertainty;
 * **geometry and predictions** – ERFA-based reduction (UTC/TT/TDB, IAU 2006/2000A Earth
   orientation, light time per observer, stellar proper motion and parallax), ground and
-  space observers, MPC codes, JPL Horizons, SPICE kernels, Gaia, SBDB, Keplerian orbits,
+  space observers, MPC codes, JPL Horizons, SPICE kernels, Gaia (DR2, DR3, DR4; full astrometric
+  covariance, quality flags), SBDB, Keplerian orbits,
   Besselian/CORA elements, closest approach and shadow paths on the rotating Earth;
 * **plots and maps** – Plots.jl recipes (light curves, fits, chords with 1σ limb draws,
   posterior limbs, corner plots with credible regions and reference values, atmosphere

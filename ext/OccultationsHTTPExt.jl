@@ -64,9 +64,17 @@ end
 
 # --------------------------------------------------------------------------- Gaia
 
-const _GAIA_COLS = "source_id, ra, dec, ra_error, dec_error, pmra, pmra_error, pmdec, pmdec_error, " *
+const _GAIA_BASE = "source_id, designation, ra, dec, ra_error, dec_error, pmra, pmra_error, pmdec, pmdec_error, " *
                    "parallax, parallax_error, radial_velocity, phot_g_mean_mag, phot_bp_mean_mag, " *
-                   "phot_rp_mean_mag, ref_epoch"
+                   "phot_rp_mean_mag, ref_epoch, ra_dec_corr, ra_parallax_corr, ra_pmra_corr, ra_pmdec_corr, " *
+                   "dec_parallax_corr, dec_pmra_corr, dec_pmdec_corr, parallax_pmra_corr, parallax_pmdec_corr, " *
+                   "pmra_pmdec_corr, astrometric_excess_noise, visibility_periods_used"
+# quality columns per release (DR2 has no RUWE in gaia_source; DR4 replaced the NSS/duplicate flags)
+_gaia_cols(release) = release == "dr4" ? _GAIA_BASE * ", ruwe, ipd_frac_multi_peak, ipd_gof_harmonic_amplitude, " *
+                                         "unreliable_astrometry, blended, astrometric_params" :
+                      release == "dr3" ? _GAIA_BASE * ", ruwe, ipd_frac_multi_peak, ipd_gof_harmonic_amplitude, " *
+                                         "astrometric_excess_noise_sig, duplicated_source, non_single_star" :
+                      _GAIA_BASE * ", astrometric_excess_noise_sig, duplicated_source"
 
 function _tap_csv(adql::AbstractString)
     body = HTTP.URIs.escapeuri(Dict("REQUEST" => "doQuery", "LANG" => "ADQL", "FORMAT" => "csv", "QUERY" => adql))
@@ -81,10 +89,10 @@ function _vizier_rows(server::AbstractString, release, constraints::Dict)
     return Occultations._parse_vizier_tsv(String(r.body), epoch)
 end
 
-function _gaia_query(esa, vizier, service::Symbol)
+function _gaia_query(esa, vizier, service::Symbol; release="dr3")
     service in (:auto, :esa, :vizier) || throw(ArgumentError("service must be :auto, :esa or :vizier"))
     service === :vizier && return vizier()
-    service === :esa && return esa()
+    (service === :esa || release == "dr4") && return esa()      # DR4 is not on VizieR yet
     try
         return esa()
     catch e
@@ -93,15 +101,16 @@ function _gaia_query(esa, vizier, service::Symbol)
     end
 end
 
-_gaia_table(release) = release == "dr3" ? "gaiadr3.gaia_source" :
+_gaia_table(release) = release == "dr4" ? "gaiadr4.gaia_source" :
+                       release == "dr3" ? "gaiadr3.gaia_source" :
                        release == "dr2" ? "gaiadr2.gaia_source" :
-                       throw(ArgumentError("release must be \"dr3\" or \"dr2\""))
+                       throw(ArgumentError("release must be \"dr4\", \"dr3\" or \"dr2\""))
 
 function Occultations.query_gaia(source_id::Union{Integer,AbstractString}; release::AbstractString="dr3",
                                  service::Symbol=:auto, vizier::AbstractString=Occultations.VIZIER_MIRRORS[1])
-    esa() = _tap_csv("SELECT $(_GAIA_COLS) FROM $(_gaia_table(release)) WHERE source_id = $(source_id)")
+    esa() = _tap_csv("SELECT $(_gaia_cols(release)) FROM $(_gaia_table(release)) WHERE source_id = $(source_id)")
     viz() = _vizier_rows(vizier, release, Dict("Source" => string(source_id)))
-    rows = _gaia_query(esa, viz, service)
+    rows = _gaia_query(esa, viz, service; release=release)
     isempty(rows) && error("Gaia $(release) source $(source_id) not found")
     return Occultations._gaia_star(rows[1])
 end
@@ -110,7 +119,7 @@ function Occultations.query_gaia(ra::Real, dec::Real; radius_arcsec::Real=2.0, r
                                  maxmag::Real=Inf, service::Symbol=:auto,
                                  vizier::AbstractString=Occultations.VIZIER_MIRRORS[1])
     function esa()
-        q = "SELECT $(_GAIA_COLS) FROM $(_gaia_table(release)) WHERE 1 = CONTAINS(POINT('ICRS', ra, dec), " *
+        q = "SELECT $(_gaia_cols(release)) FROM $(_gaia_table(release)) WHERE 1 = CONTAINS(POINT('ICRS', ra, dec), " *
             "CIRCLE('ICRS', $(ra), $(dec), $(radius_arcsec / 3600)))"
         isfinite(maxmag) && (q *= " AND phot_g_mean_mag < $(maxmag)")
         return _tap_csv(q)
@@ -120,7 +129,7 @@ function Occultations.query_gaia(ra::Real, dec::Real; radius_arcsec::Real=2.0, r
         isfinite(maxmag) && (c["Gmag"] = "<$(maxmag)")
         return _vizier_rows(vizier, release, c)
     end
-    return [Occultations._gaia_star(d) for d in _gaia_query(esa, viz, service)]
+    return [Occultations._gaia_star(d) for d in _gaia_query(esa, viz, service; release=release)]
 end
 
 # --------------------------------------------------------------------------- minimal JSON reader
