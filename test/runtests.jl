@@ -1363,6 +1363,23 @@ end
     @test r[:equatorial_radius][1] ≈ 160 atol = 4r[:equatorial_radius][2] + 5
     @test r[:star_dmag][1] ≈ 2.5log10(3) atol = 0.1
     @test_throws ArgumentError LimbProblem(ev; double_star=true, photometry=false)
+    # a double star occulted by a body with an atmosphere: each star sees the body and its atmosphere
+    bodyA = Body("SimDS", eph; radius=150.0, density=1500.0)
+    evA = Event(star, bodyA, t0; window=900)
+    foreach(c -> push!(evA, c), ev.chords)
+    pa = LimbProblem(evA; model=CircleLimb(), photometry=true, double_star=true, atmosphere=xv93_atmosphere(:CH4),
+                     init=Dict(:center_f => 20.0, :center_g => -10.0, :radius => 160.0, :pressure => 50.0,
+                               :star_f1 => 0.75, :star_x1 => -120.0, :star_y1 => -150.0))
+    va = [q.value for q in parameters(pa)]
+    ra = residuals(pa, va)
+    @test ra !== nothing && all(isfinite, ra)
+    i = findfirst(q -> q.name == :pressure, parameters(pa))
+    va0 = copy(va); va0[i] = 1e-3                              # almost no atmosphere: nearly the airless double star
+    pd = LimbProblem(ev; model=CircleLimb(), photometry=true, double_star=true,
+                     init=Dict(:center_f => 20.0, :center_g => -10.0, :radius => 160.0,
+                               :star_f1 => 0.75, :star_x1 => -120.0, :star_y1 => -150.0))
+    rd = residuals(pd, [q.value for q in parameters(pd)])
+    @test sum(abs2, residuals(pa, va0)) ≈ sum(abs2, rd) rtol = 0.05
 end
 
 @testset "double stars: companion, predicted light curves" begin
