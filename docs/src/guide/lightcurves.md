@@ -55,6 +55,35 @@ contacts, diffraction fringes and the effects of smoothing on a synthetic light 
 
 ![Timing fit](../assets/figures/timing_fit.png)
 
+## Video time inserters and camera delays
+
+Analogue video (PAL 25 frames = 50 fields per second, NTSC 29.97/59.94) is timed by a video time inserter (VTI)
+that writes a GPS time into every field. Lightcurves.jl reads these stamps from the recording (`VideoFile`,
+`vti_extract`, `vti_learn`, `vti_read`) and fits the time base (`vti_timebase`, `vti_field_times`). Two
+corrections turn an inserted time into the time of the event:
+
+1. **What the stamp marks** ([`vti_convention`](@ref)): IOTA-VTI, the Sven Andersson VTI and GPSBOXSPRITE3 (1/3
+   lines) stamp the end of the field's exposure, Cuno and TIM-10 its start, KIWI-OSD and GPSBOXSPRITE3 (2/4 lines)
+   both [Dangl2024](@cite). The offset to mid-exposure is ±½ field (±10 ms PAL, ±8.3 ms NTSC).
+2. **The camera delay** ([`camera_correction`](@ref)): integrating cameras (WAT-120N/N+, WAT-910HX/BD, PC165DNR,
+   SCB-2000N, Mallincam) output an image one or more fields after its exposure ended. The tables are G. Dangl's EXTA
+   measurements, for evaluation in field or frame steps, with tolerances; the values of the IOTA report form
+   [IOTAform2024](@cite) are available with `source = :iota` (they refer to PyOTE/Occular/R-OTE output and agree with
+   Dangl's for non-integrating modes).
+
+[`video_time_correction`](@ref) combines both:
+
+```julia
+c = video_time_correction(vti="TIM-10", camera="WAT-120N", mode="off", system=:pal)
+c.total                       # −0.030 s: +10 ms (stamp = exposure start) − 40 ms (camera delay)
+lc_utc = shift(lc, c.total)   # light curve timed by its raw field stamps → event time scale
+```
+
+Two checks belong to every video reduction: which field carries which stamp (Lightcurves.jl `vti_field_of` on the
+E/O markers or the digits; a wrong assignment shifts all times by one field), and the field pairing of an integrating
+camera (Dangl's sequence "A": the image content changes only between frames). Cameras with automatic integration
+(Mintron, SCB-2000N, Mallincam) need the actual number of fields per integration counted in the recording.
+
 ## Double stars
 
 When the occulted star is double, the stations see the occultation of either component, with

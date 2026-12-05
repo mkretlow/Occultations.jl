@@ -78,6 +78,7 @@ include("event/chord.jl")
 include("event/track.jl")
 include("event/event.jl")
 include("event/cora_report.jl")
+include("photometry/videotiming.jl")   # needs shift (event/chord.jl)
 include("photometry/coma.jl")         # needs Event and Track
 include("limb/models.jl")
 include("limb/binary.jl")
@@ -174,6 +175,7 @@ export LightCurve, Optics, read_lightcurve, read_pymovie, read_tangra, read_astr
 export Atmosphere, AtmosphereProfile, atmosphere_profile, atmosphere_flux, half_light_radius,
        xv93_atmosphere, pluto_atmosphere, pluto_atmosphere_do15, triton_atmosphere, DO15Temperature
 export TimingProblem, fit_timing, contact_times, contact_gaps, model_flux, opacity_limits
+export video_field_duration, camera_models, camera_correction, vti_convention, video_time_correction
 export ComaModel, PowerLawComa, optical_depth, transmission, afrho_to_tau, tau_to_afrho, column_density,
        coma_transmission, sun_position_angle
 # events

@@ -8,6 +8,13 @@ All notable changes to Occultations.jl are documented here. The format follows
 
 ### Added
 
+- **Video timing**: `vti_convention(device; stamp, system)` (what the stamp of IOTA-VTI, KIWI-OSD, TIM-10, Cuno,
+  Sven Andersson and GPSBOXSPRITE3 marks, after G. Dangl's measurements), `camera_correction(camera, mode;
+  system, evaluation, source)` (camera delays and tolerances of 11 analogue cameras: Dangl's EXTA tables, or the
+  IOTA report form V5.6.12r with `source=:iota`), `video_time_correction(; vti, camera, mode, …)` (both
+  combined), `camera_models`, `video_field_duration` and `shift(lc::LightCurve, dt)`. Reading the stamps from
+  the video is in Lightcurves.jl (`VideoFile`, `vti_read`, `vti_timebase`).
+
 - **Predictions for double stars**: `companion_star(star; sep, pa)` (the companion with the same proper
   motion and parallax), `companion_event(event; sep, pa)` (its own shadow path; maps with
   `geomap(…; overlays=[…])`) and `predict_lightcurve(event, observer, times; companion=(sep, pa),

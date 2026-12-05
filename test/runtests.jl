@@ -1518,4 +1518,46 @@ end
                                                    [(0.0, 0.0), (5.0, 0.0)])) ≈ 1.25
 end
 
+
+@testset "video timing: VTI conventions and camera delays" begin
+    @test video_field_duration(:pal) == 0.020 && video_field_duration(:eia) ≈ 1001 / 60000
+    @test_throws ArgumentError video_field_duration(:secam)
+    # Dangl's worked examples (vid_tim1.htm)
+    @test camera_correction("WAT-120N+", "Slow 4").correction == -0.190
+    @test camera_correction("WAT-120N+", "Slow 4"; evaluation=:frame).tolerance == 0.170
+    @test camera_correction("WAT-910HX", "x4"; evaluation=:frame).correction == -0.060
+    @test camera_correction("wat910hx", "4x").correction == -0.050
+    @test camera_correction("Mintron 12V1C-EX", "X4"; evaluation=:frame).correction == -0.040
+    @test camera_correction("PC165DNR", "x8"; system=:ntsc, evaluation=:frame).correction == -0.083
+    @test camera_correction("SCB-2000N", "x8"; system=:eia, evaluation=:frame).correction == -0.100
+    @test camera_correction("Mallincam", "x4"; system=:ntsc, evaluation=:frame).correction == -0.050
+    @test camera_correction("WAT-902H2 Ultimate", "ON/3").correction == 0.0
+    # non-integrating mode: both sources agree
+    for cam in ("WAT-120N", "WAT-910HX", "Mintron", "Mallincam")
+        @test camera_correction(cam, "1x").correction ≈ camera_correction(cam, "1x"; source=:iota).correction
+    end
+    @test camera_correction("120N", "Frame 1"; source=:iota).correction == -0.06      # label → 2 fields
+    @test camera_correction("SCB-2000N", "2x"; system=:ntsc, source=:iota).correction == -0.0501
+    @test camera_correction("Night Eagle", "1x"; source=:iota).correction == -0.02
+    @test_throws ArgumentError camera_correction("Night Eagle", "1x")                   # not measured by Dangl
+    @test_throws ArgumentError camera_correction("PC165DNR", "x2"; system=:pal)
+    @test_throws ArgumentError camera_correction("WAT-120N", "x3")
+    @test_throws ArgumentError camera_correction("Unknown cam")
+    @test "WAT-120N" in camera_models() && "RunCam Night Eagle" in camera_models(source=:iota)
+    # VTI conventions (Dangl, diagram 2)
+    @test vti_convention("IOTA-VTI").offset ≈ -0.010
+    @test vti_convention("kiwi"; stamp=:second, system=:ntsc).offset ≈ -0.5 * 1001 / 60000
+    @test vti_convention("KIWI-OSD").offset ≈ 0.010 && vti_convention("TIM-10").marks == 0.0
+    @test_throws ArgumentError vti_convention("IOTA-VTI"; stamp=:second)
+    @test_throws ArgumentError vti_convention("unknown box")
+    # 430P/Scotti, Zeddam: TIM-10 + WAT-120N, integration off
+    c = video_time_correction(vti="TIM-10", camera="WAT-120N")
+    @test c.total ≈ -0.030 && c.vti_offset ≈ 0.010 && c.camera_correction == -0.040
+    @test video_time_correction(vti="IOTA-VTI", camera="WAT-910HX", mode="x4", evaluation=:frame).total ≈ -0.060
+    @test video_time_correction(vti="TIM-10", camera="WAT-910HX", mode="x4", evaluation=:frame).total ≈ -0.040
+    lc = LightCurve([0.0, 0.02, 0.04], [1.0, 0.0, 1.0]; tref="2022-04-27T22:23:56.273")
+    l2 = shift(lc, c.total)
+    @test isapprox(l2.tref - lc.tref, -0.030; atol=1e-9) && l2.time == lc.time && l2.flux == lc.flux
+end
+
 end
